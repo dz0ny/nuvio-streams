@@ -1,0 +1,65 @@
+manifestVersion: 1.1
+id: nuvio-streams-addon
+storage:
+  dataRoot: data
+environment:
+  - name: JACKETT_API_KEY
+    services:
+      - web
+    note: >-
+      Optional. Adds the Jackett app as a second source. Copy the API key from the Jackett dashboard. Leave empty to run without Jackett.
+  - name: CACHE_GB
+    services:
+      - web
+    default: "50"
+    note: Disk space in GB kept for downloaded torrents. The oldest are deleted first.
+  - name: UPLOAD_KBPS
+    services:
+      - web
+    default: "256"
+    note: Upload limit to other peers in KB/s. 0 means unlimited.
+  - name: WEB_ADDONS
+    services:
+      - web
+    note: Comma-separated manifest URLs of extra add-ons the web app starts with.
+category: media
+name: Nuvio Streams
+version: "0.1.1"
+tagline: Stream torrents to Nuvio over plain HTTP
+description: >-
+  Nuvio Streams is an unofficial add-on for Nuvio and other players that use the Stremio add-on protocol. It looks a title up on Torrentio, downloads the torrent on your Umbrel and sends it to your player as an ordinary video stream, so your TV or phone never connects to the torrent network itself.
+
+
+  Open the app and sign in with the password shown by Umbrel to watch in the browser with the NuvioTV web app. Add /status to the address to see your torrents and the cache, and to copy the add-on link for your other devices.
+
+
+  - Seeking works right away, without waiting for the whole file
+
+  - Videos your browser can't play are converted while you watch, on the GPU when there is one
+
+  - The cache is capped, and the oldest torrents are deleted first
+
+  - Jackett is optional: add its API key in the app's settings to use it as a second source
+
+
+  The app has its own password instead of the Umbrel login, because players can't sign in to Umbrel. The add-on link contains a secret, so share it only with people who may stream from your Umbrel. Only stream content you have the right to access.
+releaseNotes: ""
+developer: Janez Troha
+website: https://github.com/dz0ny/nuvio-streams
+dependencies: []
+repo: https://github.com/dz0ny/nuvio-streams
+support: https://github.com/dz0ny/nuvio-streams/issues
+port: 8797
+icon: https://raw.githubusercontent.com/dz0ny/nuvio-streams/main/nuvio-streams-addon/icon.png
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+deterministicPassword: true
+backupIgnore:
+  - data/torrents/*
+  - data/hls/*
+permissions:
+  - GPU
+submitter: dz0ny
+submission: https://github.com/dz0ny/nuvio-streams

@@ -1,0 +1,25 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: nuvio-streams-addon_web_1
+      APP_PORT: 8787
+      # TVs and players can't pass the Umbrel login. The add-on's URLs hold a
+      # secret token, and the pages have their own password.
+      PROXY_AUTH_ADD: "false"
+
+  web:
+    image: ghcr.io/dz0ny/nuvio-streams-addon:0.1.1@sha256:7ac4b0c3f4c8502ba445073c2b4f7f48ee20d95b72b6bf2507cecd00c51172a7
+    restart: on-failure
+    environment:
+      PORT: "8787"
+      DATA_DIR: /data
+      TORRENT_PORT: "42070"
+      WEB_PASSWORD: ${APP_PASSWORD}
+      # Used only once JACKETT_API_KEY is set in the app's settings.
+      JACKETT_URL: http://jackett_server_1:9117
+    ports:
+      # Incoming peer connections
+      - 42070:42070
+      - 42070:42070/udp
+    volumes:
+      - ${APP_DATA_DIR}/data:/data

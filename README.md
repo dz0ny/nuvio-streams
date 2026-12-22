@@ -39,6 +39,14 @@ password is `changeme`; set your own before the port is reachable from outside:
 echo 'WEB_PASSWORD=your-password' > .env && sudo docker compose up -d
 ```
 
+## Install on Umbrel
+
+This repo is also an Umbrel community app store. In the App Store, open the
+menu at the top right, choose Community App Stores, add
+`https://github.com/dz0ny/nuvio-streams` and install Nuvio Streams. It opens on
+port 8797 with the password Umbrel shows; Jackett is optional and is turned on
+in the app's settings.
+
 ## Build
 
 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dist/nuvio-streams .`
