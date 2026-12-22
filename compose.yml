@@ -4,7 +4,7 @@
 #   docker compose pull && docker compose up -d    update
 services:
   nuvio-streams:
-    image: ghcr.io/dz0ny/nuvio-streams:latest
+    image: ghcr.io/dz0ny/nuvio-streams-addon:latest
     restart: unless-stopped
     ports:
       - "8787:8787"

@@ -11,6 +11,9 @@ permissions:
   contents: write # creates the release for a version tag
   packages: write
 
+env:
+  IMAGE: ghcr.io/${{ github.repository }}-addon
+
 concurrency:
   group: docker-${{ github.ref }}
   cancel-in-progress: true
@@ -37,7 +40,7 @@ jobs:
         env:
           DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ env.IMAGE }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
@@ -76,4 +79,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            --notes "Image: \`ghcr.io/$GITHUB_REPOSITORY:${GITHUB_REF_NAME#v}\` (amd64, arm64)"
+            --notes "Image: \`$IMAGE:${GITHUB_REF_NAME#v}\` (amd64, arm64)"

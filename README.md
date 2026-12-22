@@ -17,7 +17,7 @@ empty to run on Torrentio alone.
 
 ## Run with Docker (Ubuntu)
 
-GitHub Actions builds `ghcr.io/dz0ny/nuvio-streams` (amd64, arm64) on every
+GitHub Actions builds `ghcr.io/dz0ny/nuvio-streams-addon` (amd64, arm64) on every
 push to `main` (`latest`) and every version tag (`0.1.0`, `0.1`).
 
 ```bash
