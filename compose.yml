@@ -20,7 +20,9 @@ services:
       # Jackett is optional: it is used only when both are set.
       JACKETT_URL: ""
       JACKETT_API_KEY: ""
-      WEB_PASSWORD: ""   # password for the NuvioTV web app at /; empty turns it off
+      # Login for /status and the NuvioTV web app at /. Change it, here or with
+      # WEB_PASSWORD=... in a .env file next to this one.
+      WEB_PASSWORD: "${WEB_PASSWORD:-changeme}"
       WEB_ADDONS: ""     # comma-separated manifest URLs the web app starts with
       ADDON_URLS: ""     # origins the /status page lists the manifest at
       # TOKEN: set to pin the secret; otherwise one is generated into /data/token

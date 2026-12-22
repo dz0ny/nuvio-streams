@@ -32,6 +32,13 @@ It keeps running in the background and starts again after a reboot. Update
 with `sudo docker compose pull && sudo docker compose up -d`. Settings are in
 `compose.yml`.
 
+Status page: `http://<host>:8787/status`, web app: `http://<host>:8787/`. The
+password is `changeme`; set your own before the port is reachable from outside:
+
+```bash
+echo 'WEB_PASSWORD=your-password' > .env && sudo docker compose up -d
+```
+
 ## Build
 
 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dist/nuvio-streams .`
