@@ -1,5 +1,8 @@
 # nuvio-streams
 
+[![docker](https://github.com/dz0ny/nuvio-streams/actions/workflows/docker.yml/badge.svg)](https://github.com/dz0ny/nuvio-streams/actions/workflows/docker.yml)
+[![release](https://img.shields.io/github/v/release/dz0ny/nuvio-streams)](https://github.com/dz0ny/nuvio-streams/releases)
+
 Stremio-protocol stream add-on for Nuvio. Looks titles up on Torrentio and
 serves the chosen torrent file as a plain HTTP stream from this server.
 
@@ -15,7 +18,7 @@ empty to run on Torrentio alone.
 ## Run with Docker (Ubuntu)
 
 GitHub Actions builds `ghcr.io/dz0ny/nuvio-streams` (amd64, arm64) on every
-push to `main`.
+push to `main` (`latest`) and every version tag (`0.1.0`, `0.1`).
 
 ```bash
 curl -fsSL https://get.docker.com | sudo sh    # if Docker is not installed
