@@ -1,81 +1,133 @@
-# nuvio-streams
+<p align="center">
+  <img src="./docs/icon.svg" alt="Nuvio Streams icon" width="120" />
+</p>
 
-[![docker](https://github.com/dz0ny/nuvio-streams/actions/workflows/docker.yml/badge.svg)](https://github.com/dz0ny/nuvio-streams/actions/workflows/docker.yml)
-[![release](https://img.shields.io/github/v/release/dz0ny/nuvio-streams)](https://github.com/dz0ny/nuvio-streams/releases)
-[![license](https://img.shields.io/github/license/dz0ny/nuvio-streams)](LICENSE)
+<h1 align="center">Nuvio Streams</h1>
 
-An unofficial add-on for [Nuvio](https://github.com/NuvioMedia) and other
-players that use the Stremio add-on protocol. It looks a title up on Torrentio,
-downloads the torrent on your server and sends it to the player as an ordinary
-HTTP video stream, so the TV or phone never joins the torrent network itself.
+<p align="center">
+  Your server does the torrenting. Your TV just plays a video.
+</p>
 
-- Playback and seeking start without waiting for the whole file.
-- The two best releases per resolution are listed, already downloaded ones first.
-- [Jackett](https://github.com/Jackett/Jackett) can fill in when Torrentio has
-  nothing usable.
-- The NuvioTV web app is included. Video is transcoded for the browser, on the
-  GPU (VAAPI) when there is one.
-- A status page shows torrents and disk use, and can preload or delete them.
-- The cache is capped; the oldest torrents are deleted first.
+<p align="center">
+  <a href="https://github.com/dz0ny/nuvio-streams/actions/workflows/docker.yml"><img alt="Build" src="https://github.com/dz0ny/nuvio-streams/actions/workflows/docker.yml/badge.svg" /></a>
+  <a href="https://github.com/dz0ny/nuvio-streams/releases"><img alt="Release" src="https://img.shields.io/github/v/release/dz0ny/nuvio-streams" /></a>
+  <img alt="Image" src="https://img.shields.io/badge/image-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white" />
+  <img alt="Umbrel" src="https://img.shields.io/badge/umbrelOS-community%20app-5351FB?logo=umbrel&logoColor=white" />
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/dz0ny/nuvio-streams" /></a>
+</p>
+
+Nuvio Streams is an unofficial add-on for [Nuvio](https://github.com/NuvioMedia)
+and other players that use the Stremio add-on protocol. It looks a title up on
+Torrentio, downloads the torrent on your own server, and sends it to the player
+as an ordinary HTTP video stream. The TV or phone never joins the torrent
+network itself.
+
+It runs as one container on an Umbrel or any Linux server.
+
+## Screenshots
+
+<p align="center">
+  <img src="./docs/screenshots/status.png" alt="Status page listing cached torrents, disk use and add-on links" width="900" />
+</p>
+
+## Highlights
+
+- Playback and seeking start without waiting for the whole file
+- A short list to pick from: the two best releases each in 4K, 1080p and 720p
+- Releases you already downloaded are listed first
+- [Jackett](https://github.com/Jackett/Jackett) can fill in when Torrentio has nothing usable
+- NuvioTV web app included, so you can watch in a browser too
+- Video is transcoded for the browser, on the GPU (VAAPI) when there is one
+- Capped cache that deletes the oldest torrents first
+- Upload limit, so seeding doesn't fill your home connection
+
+## Feature Overview
+
+| Area | What you get |
+|---|---|
+| Add-on | One link that works in Nuvio on every device |
+| Sources | Torrentio, with Jackett as an optional second source |
+| Streaming | Plain HTTP with seeking, straight from the torrent as it downloads |
+| Web app | NuvioTV in the browser, behind a password |
+| Transcoding | H.264/AAC for browsers, on the GPU or the CPU |
+| Status page | Torrents, disk use and add-on links, with preload and delete |
+| Storage | Separate size limits for torrents and transcoded video |
+| Access | A secret in the add-on link, and a password on the pages |
+
+## How It Works
+
+1. You open a title, and the player asks the add-on for streams.
+2. The add-on looks it up on Torrentio, or on Jackett when Torrentio has nothing usable.
+3. You pick a release. The server starts downloading the part you are watching.
+4. The player gets it as a normal video file, and can seek anywhere in it.
+5. The file stays in the cache, so the next play starts from disk.
 
 Only stream content you have the right to access.
 
-## Install on Umbrel
+## Install
+
+### Umbrel
 
 This repo is an Umbrel community app store.
 
-1. In the App Store, open the menu at the top right and choose
-   **Community App Stores**.
+1. In the App Store, open the menu at the top right and choose **Community App Stores**.
 2. Add `https://github.com/dz0ny/nuvio-streams`.
-3. Install **Nuvio Streams**. It opens on port 8797, with the password Umbrel
-   shows.
+3. Install **Nuvio Streams**. It opens on port 8797, with the password Umbrel shows.
 
 To use the Jackett app too, copy its API key into `JACKETT_API_KEY` in the
 app's settings, under **Advanced → Environment variables**.
 
-## Run with Docker
+### Docker
 
-On Ubuntu or any Linux server, amd64 or arm64:
+On Ubuntu or any Linux server. If Docker is not installed yet:
 
 ```bash
-curl -fsSL https://get.docker.com | sudo sh    # if Docker is not installed
-mkdir nuvio-streams && cd nuvio-streams
-curl -fsSLO https://raw.githubusercontent.com/dz0ny/nuvio-streams/main/compose.yml
-echo 'WEB_PASSWORD=your-password' > .env       # the default is "changeme"
-sudo docker compose up -d
-sudo docker compose logs | grep "install URL"
+curl -fsSL https://get.docker.com | sudo sh
 ```
 
-It runs in the background and starts again after a reboot. After editing
-`compose.yml` or `.env`, run `sudo docker compose up -d` again; `restart` does
-not pick up changes.
+Then pick a password and start it:
 
-Update with:
+```bash
+mkdir nuvio-streams && cd nuvio-streams
+curl -fsSLO https://raw.githubusercontent.com/dz0ny/nuvio-streams/main/compose.yml
+echo 'WEB_PASSWORD=your-password' > .env
+sudo docker compose up -d
+```
+
+It runs in the background and starts again after a reboot. Without a `.env`
+file the password is `changeme`. For GPU transcoding, uncomment the `/dev/dri`
+lines in `compose.yml`.
+
+To update:
 
 ```bash
 sudo docker compose pull && sudo docker compose up -d
 ```
 
-For GPU transcoding, uncomment the `/dev/dri` lines in `compose.yml`.
+## First Run
 
-## Use
+1. Open `http://<host>:8787/status` and log in. On Umbrel the port is 8797.
+2. Copy the add-on link.
+3. Add the link in Nuvio, under add-ons.
+4. Open a title and pick a stream.
 
 | Address | What it is |
 |---|---|
-| `http://<host>:8787/<token>/manifest.json` | the add-on; paste it into Nuvio |
-| `http://<host>:8787/` | NuvioTV web app (password) |
-| `http://<host>:8787/status` | torrents, cache and add-on links (password) |
-| `http://<host>:8787/healthz` | answers `ok`, for uptime checks |
+| `/` | NuvioTV web app (password) |
+| `/status` | torrents, cache and add-on links (password) |
+| `/<token>/manifest.json` | the add-on link |
+| `/healthz` | answers `ok`, for uptime checks |
 
-On Umbrel the port is 8797. The token is generated on first start, logged, and
-kept in `DATA_DIR/token`. Anyone who has the add-on link can stream through
-your server, so treat it like a password.
+The token is generated on first start and kept in `DATA_DIR/token`. Anyone who
+has the add-on link can stream through your server, so treat it like a
+password.
 
 ## Settings
 
-All settings are environment variables.
+All settings are environment variables. After editing `compose.yml` or `.env`,
+run `sudo docker compose up -d` again; `restart` does not pick up changes.
 
-| Variable | Default | |
+| Variable | Default | What it does |
 |---|---|---|
 | `WEB_PASSWORD` | empty (`changeme` in `compose.yml`) | password for the web app and status page; empty turns both off |
 | `JACKETT_URL`, `JACKETT_API_KEY` | empty | Jackett as a second source; used only when both are set |
@@ -88,6 +140,7 @@ All settings are environment variables.
 | `ADDON_URLS` | the page's own address | comma-separated origins the status page lists the add-on at |
 | `BASE_URL` | from the request | public address, if a proxy hides the real host |
 | `TOKEN` | generated | pins the secret in the add-on link |
+| `CINEMETA_URL` | `https://v3-cinemeta.strem.io` | where titles are looked up for Jackett searches |
 | `TORRENTIO_URL` | `https://torrentio.strem.fun` | Torrentio server |
 | `TORRENTIO_OPTS` | `qualityfilter=threed,cam` | Torrentio options |
 | `PORT` | `8787` | HTTP port |
