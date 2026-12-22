@@ -1,0 +1,57 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestFFmpegArgs(t *testing.T) {
+	cpu := strings.Join(ffmpeg{}.args("SRC", 3, 7, "/d", "/p.m3u8", ""), " ")
+	gpu := strings.Join(ffmpeg{}.args("SRC", 3, 7, "/d", "/p.m3u8", "/dev/dri/renderD128"), " ")
+	for _, s := range []string{"-c:v libx264", "-maxrate 5M", "-ss 18 -i SRC", "-t 24", "-start_number 3", "/d/%d.ts", "-bf 0"} {
+		if !strings.Contains(cpu, s) {
+			t.Errorf("cpu args miss %q: %s", s, cpu)
+		}
+	}
+	for _, s := range []string{"-hwaccel vaapi -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format vaapi -ss 18 -i SRC",
+		"scale_vaapi=", "-c:v h264_vaapi", "-b:v 4M -maxrate 5M", "-t 24", "-bf 0", "-force_key_frames"} {
+		if !strings.Contains(gpu, s) {
+			t.Errorf("gpu args miss %q: %s", s, gpu)
+		}
+	}
+	if strings.Contains(gpu, "libx264") || strings.Contains(cpu, "vaapi") {
+		t.Error("encoders mixed up")
+	}
+	if strings.Contains(strings.Join(ffmpeg{}.args("SRC", 3, -1, "/d", "/p", ""), " "), " -t ") {
+		t.Error("an open-ended run must not be limited")
+	}
+}
+
+// A GPU run that fails part-way is finished on the CPU from the first
+// segment it did not write.
+func TestFFmpegFallsBackToCPU(t *testing.T) {
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	script := `#!/bin/sh
+echo "$@" >> ` + log + `
+case "$*" in *h264_vaapi*) ;; *) exit 0;; esac
+for a in "$@"; do case "$a" in */%d.ts) d=$(dirname "$a");; esac; done
+echo x > "$d/5.ts"
+exit 1
+`
+	os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o755)
+	dir := t.TempDir()
+	f := ffmpeg{ffmpeg: filepath.Join(bin, "ffmpeg"), vaapi: "/dev/dri/renderD128"}
+	if err := f.Encode(context.Background(), "SRC", 5, -1, dir); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(log)
+	runs := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(runs) != 2 || !strings.Contains(runs[0], "h264_vaapi") || !strings.Contains(runs[1], "libx264") ||
+		!strings.Contains(runs[1], "-start_number 6") {
+		t.Errorf("runs:\n%s", b)
+	}
+}

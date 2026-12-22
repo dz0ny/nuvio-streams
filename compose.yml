@@ -1,0 +1,32 @@
+# Runs the image GitHub builds. On the server:
+#   docker compose up -d        start in the background (restarts on boot)
+#   docker compose logs         shows the install URL with the token
+#   docker compose pull && docker compose up -d    update
+services:
+  nuvio-streams:
+    image: ghcr.io/dz0ny/nuvio-streams:latest
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+      - "42069:42069"
+      - "42069:42069/udp"
+    volumes:
+      - data:/data
+    # devices:
+    #   - /dev/dri:/dev/dri   # GPU encoding (VAAPI); only on hosts that have one
+    environment:
+      CACHE_GB: "50"
+      IDLE_MINUTES: "10"
+      # Jackett is optional: it is used only when both are set.
+      JACKETT_URL: ""
+      JACKETT_API_KEY: ""
+      WEB_PASSWORD: ""   # password for the NuvioTV web app at /; empty turns it off
+      WEB_ADDONS: ""     # comma-separated manifest URLs the web app starts with
+      ADDON_URLS: ""     # origins the /status page lists the manifest at
+      # TOKEN: set to pin the secret; otherwise one is generated into /data/token
+      # HW_ACCEL: "off"        # encode on the CPU even when a GPU works
+      # HLS_CACHE_GB: "20"     # disk kept for transcoded segments
+      # UPLOAD_KBPS: "256"     # upload to peers; 0 = unlimited
+      # BASE_URL: https://streams.example.com   # only if a proxy hides the real host
+volumes:
+  data:
