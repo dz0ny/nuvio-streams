@@ -51,7 +51,8 @@ repo: https://github.com/dz0ny/nuvio-streams
 support: https://github.com/dz0ny/nuvio-streams/issues
 port: 8797
 icon: https://raw.githubusercontent.com/dz0ny/nuvio-streams/main/nuvio-streams-addon/icon.png
-gallery: []
+gallery:
+  - https://raw.githubusercontent.com/dz0ny/nuvio-streams/main/docs/screenshots/status.png
 path: ""
 defaultUsername: ""
 defaultPassword: ""
