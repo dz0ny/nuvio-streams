@@ -50,7 +50,6 @@ in the app's settings.
 ## Build
 
 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dist/nuvio-streams .`
-`deploy/compose.yml` is a Dockhand stack that builds from that binary.
 
 ## License
 
