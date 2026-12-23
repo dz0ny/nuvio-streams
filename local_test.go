@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -103,6 +107,46 @@ func TestLANStaysInUseOnceReached(t *testing.T) {
 		}
 		*now = now.Add(time.Minute)
 	}
+}
+
+func TestPlayRouteIsLogged(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	_, h, now := localAddon(t)
+	check := func(step, want string) {
+		t.Helper()
+		got := buf.String()
+		buf.Reset()
+		if want == "" && got != "" || !strings.Contains(got, want) {
+			t.Errorf("%s: logged %q, want %q", step, got, want)
+		}
+	}
+	const home, away = "203.0.113.7", "198.51.100.1"
+	marked := playPath + "?" + localMark + "=" + home
+	relayPlay(h, playPath, home)
+	check("home", routeSent)
+	relayPlay(h, marked, "")
+	check("arrived", routeLocal)
+	relayPlay(h, playPath, home)
+	relayPlay(h, marked, "")
+	check("more ranges", "")
+	relayPlay(h, playPath, away)
+	check("away", routeAway)
+	relayPlay(h, playPath, "")
+	check("direct", routeDirect)
+	*now = now.Add(routeQuiet)
+	relayPlay(h, marked, "")
+	check("after a pause", routeLocal)
+	relayPlay(h, playPath, home)
+	*now = now.Add(localWait)
+	buf.Reset()
+	relayPlay(h, playPath, home)
+	check("not reached", routeNoReach)
+
+	off := NewServer(Config{Token: "tok"}, okStreamer{})
+	relayPlay(off, playPath, home)
+	check("off", routeOff)
 }
 
 func TestParseTrace(t *testing.T) {

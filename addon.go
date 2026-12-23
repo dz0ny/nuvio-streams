@@ -129,12 +129,15 @@ func (a *addon) play(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad torrent reference", http.StatusBadRequest)
 		return
 	}
-	if u := a.local.redirect(r); u != "" {
+	hash = strings.ToLower(hash)
+	u, route := a.local.redirect(r)
+	a.local.logRoute(r, hash, idx, route)
+	if u != "" {
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, u, http.StatusFound)
 		return
 	}
-	a.streamer.ServePlay(w, r, strings.ToLower(hash), idx)
+	a.streamer.ServePlay(w, r, hash, idx)
 }
 
 // baseURL is the public origin Nuvio used to reach us, so generated links

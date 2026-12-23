@@ -23,6 +23,7 @@ const (
 	localWait  = 5 * time.Second  // a redirect not followed by then has failed
 	localTries = 4                // so have this many without one arriving
 	localRetry = 10 * time.Minute // how long a failure keeps a device on the relay
+	routeQuiet = 10 * time.Minute // a play is logged again after a pause this long
 )
 
 type localClient struct {
@@ -40,11 +41,12 @@ type localRoute struct {
 	fixed   []netip.Prefix // HOME_NETWORKS
 	home    []netip.Prefix // our own public addresses, looked up
 	clients map[netip.Addr]*localClient
+	logged  map[string]time.Time // last request of each play already logged
 }
 
 func newLocalRoute(cfg Config) *localRoute {
 	return &localRoute{url: strings.TrimRight(cfg.LocalURL, "/"), fixed: cfg.HomeNetworks,
-		now: time.Now, clients: map[netip.Addr]*localClient{}}
+		now: time.Now, clients: map[netip.Addr]*localClient{}, logged: map[string]time.Time{}}
 }
 
 func (l *localRoute) setHome(p []netip.Prefix) {
@@ -53,31 +55,76 @@ func (l *localRoute) setHome(p []netip.Prefix) {
 	l.mu.Unlock()
 }
 
+// The routes a play request can take, as logged.
+const (
+	routeLocal   = "local, sent on from the relay"
+	routeDirect  = "local or direct, not through Cloudflare"
+	routeSent    = "sending the device to the home address"
+	routeOff     = "relay, LOCAL_URL is not set"
+	routeAway    = "relay, the device is not at home"
+	routeNoReach = "relay, the device did not reach the home address"
+)
+
 // redirect returns where on the home network to send a play request that came
-// over the relay, or "" to serve it here.
-func (l *localRoute) redirect(r *http.Request) string {
-	if l.url == "" {
-		return ""
-	}
+// over the relay, or "" to serve it here, and the route that makes.
+func (l *localRoute) redirect(r *http.Request) (to, route string) {
 	// Only Cloudflare sets this. Forging it gains nothing: the target is
 	// ours and needs the same token.
-	ip, err := netip.ParseAddr(r.Header.Get("Cf-Connecting-Ip"))
+	cf := r.Header.Get("Cf-Connecting-Ip")
+	if l.url == "" {
+		if cf == "" {
+			return "", routeDirect
+		}
+		return "", routeOff
+	}
 	if q := r.URL.Query().Get(localMark); q != "" {
 		if from, err := netip.ParseAddr(q); err == nil {
 			l.arrived(from)
 		}
-		return ""
+		return "", routeLocal
 	}
+	if cf == "" {
+		return "", routeDirect
+	}
+	ip, err := netip.ParseAddr(cf)
 	if err != nil {
-		return ""
+		return "", routeAway
 	}
 	ip = ip.Unmap()
-	if !l.try(ip) {
-		return ""
+	if ok, why := l.try(ip); !ok {
+		return "", why
 	}
 	q := r.URL.Query()
 	q.Set(localMark, ip.String())
-	return l.url + r.URL.EscapedPath() + "?" + q.Encode()
+	return l.url + r.URL.EscapedPath() + "?" + q.Encode(), routeSent
+}
+
+// logRoute logs the route of a play once, not for each of the many range
+// requests a player makes. It reports whether it did.
+func (l *localRoute) logRoute(r *http.Request, hash string, idx int, route string) bool {
+	client := r.URL.Query().Get(localMark)
+	if client == "" {
+		client = r.Header.Get("Cf-Connecting-Ip")
+	}
+	if client == "" {
+		client, _, _ = net.SplitHostPort(r.RemoteAddr)
+	}
+	key := fmt.Sprintf("%s %s/%d %s", client, hash, idx, route)
+	l.mu.Lock()
+	now := l.now()
+	last, seen := l.logged[key]
+	for k, t := range l.logged {
+		if now.Sub(t) >= routeQuiet {
+			delete(l.logged, k)
+		}
+	}
+	l.logged[key] = now
+	l.mu.Unlock()
+	if seen && now.Sub(last) < routeQuiet {
+		return false
+	}
+	log.Printf("play %s/%d: %s", hash, idx, route)
+	return true
 }
 
 // arrived notes that a device reached the home address.
@@ -89,12 +136,13 @@ func (l *localRoute) arrived(ip netip.Addr) {
 	}
 }
 
-// try reports whether to send a device to the home address now.
-func (l *localRoute) try(ip netip.Addr) bool {
+// try reports whether to send a device to the home address now, and the
+// route it takes when not.
+func (l *localRoute) try(ip netip.Addr) (ok bool, why string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !inAny(l.fixed, ip) && !inAny(l.home, ip) {
-		return false
+		return false, routeAway
 	}
 	now := l.now()
 	for k, c := range l.clients {
@@ -109,18 +157,18 @@ func (l *localRoute) try(ip netip.Addr) bool {
 	}
 	c.seen = now
 	if now.Before(c.down) {
-		return false
+		return false, routeNoReach
 	}
 	if !c.since.IsZero() && (now.Sub(c.since) >= localWait || c.tries >= localTries) {
 		c.since, c.tries, c.down = time.Time{}, 0, now.Add(localRetry)
 		log.Printf("local: a device at home did not reach %s, using the relay for %s", l.url, localRetry)
-		return false
+		return false, routeNoReach
 	}
 	if c.since.IsZero() {
 		c.since = now
 	}
 	c.tries++
-	return true
+	return true, ""
 }
 
 func inAny(ps []netip.Prefix, ip netip.Addr) bool {

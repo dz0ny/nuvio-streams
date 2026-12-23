@@ -138,7 +138,7 @@ run `sudo docker compose up -d` again; `restart` does not pick up changes.
 | `HW_ACCEL` | on | `off` transcodes on the CPU |
 | `WEB_ADDONS` | empty | comma-separated manifest URLs the web app starts with |
 | `ADDON_URLS` | the page's own address | comma-separated origins the status page lists the add-on at |
-| `LOCAL_URL` | empty | address on your home network, such as `http://192.168.1.10:8787`. Devices at home that use the Cloudflare address play from here, and go back to Cloudflare when they can't reach it |
+| `LOCAL_URL` | empty | address on your home network, such as `http://192.168.1.10:8787`. Devices at home that use the Cloudflare address play from here, and go back to Cloudflare when they can't reach it. The log has a `play` line with the route each play took |
 | `HOME_NETWORKS` | empty | extra public networks that count as home, such as your IPv6 `/64`. The server finds its own IPv4 address, and IPv6 when its container has it |
 | `BASE_URL` | from the request | public address, if a proxy hides the real host |
 | `TOKEN` | generated | pins the secret in the add-on link |
