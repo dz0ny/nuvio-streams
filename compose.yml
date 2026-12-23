@@ -25,6 +25,8 @@ services:
       WEB_PASSWORD: "${WEB_PASSWORD:-changeme}"
       WEB_ADDONS: ""     # comma-separated manifest URLs the web app starts with
       ADDON_URLS: ""     # origins the /status page lists the manifest at
+      # LOCAL_URL: http://192.168.1.10:8787     # devices at home play from here instead of the Cloudflare address
+      # HOME_NETWORKS: "2001:db8:1:2::/64"      # your IPv6 network, if you have one
       # TOKEN: set to pin the secret; otherwise one is generated into /data/token
       # HW_ACCEL: "off"        # encode on the CPU even when a GPU works
       # HLS_CACHE_GB: "20"     # disk kept for transcoded segments

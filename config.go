@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,6 +19,8 @@ type Config struct {
 	WebPassword                                                string
 	WebDir, WebAddons                                          string
 	AddonURLs                                                  string // origins the status page offers the add-on at
+	LocalURL                                                   string // our origin on the home network, tried before the relay
+	HomeNetworks                                               []netip.Prefix
 	CacheBytes, HLSCacheBytes                                  int64
 	Idle                                                       time.Duration
 	TorrentPort                                                int
@@ -62,6 +66,16 @@ func LoadConfig() (Config, error) {
 		// ADDON_URLS: comma-separated origins (LAN, tunnel) the status page
 		// lists the add-on's manifest at; default the page's own address.
 		AddonURLs: env("ADDON_URLS", ""),
+		// LOCAL_URL: devices at home that come in over the Cloudflare tunnel
+		// play from here instead, when they can reach it.
+		LocalURL: env("LOCAL_URL", ""),
+	}
+	if u, err := url.Parse(c.LocalURL); c.LocalURL != "" && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
+		return c, fmt.Errorf("LOCAL_URL: %q is not an http address", c.LocalURL)
+	}
+	var err error
+	if c.HomeNetworks, err = parsePrefixes(env("HOME_NETWORKS", "")); err != nil {
+		return c, err
 	}
 	gb, err := envInt("CACHE_GB", 50)
 	if err != nil {

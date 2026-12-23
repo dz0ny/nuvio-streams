@@ -29,6 +29,7 @@ type addon struct {
 	streamer Streamer
 	upstream *torrentio
 	jackett  *jackett // nil when not configured
+	local    *localRoute
 
 	transcoder Transcoder // nil without ffmpeg: the web app then gets direct links
 	durMu      sync.Mutex
@@ -48,7 +49,7 @@ func NewServer(cfg Config, s Streamer) http.Handler {
 }
 
 func newAddon(cfg Config, s Streamer, t Transcoder) *addon {
-	return &addon{cfg: cfg, streamer: s, upstream: newTorrentio(cfg), jackett: newJackett(cfg),
+	return &addon{cfg: cfg, streamer: s, upstream: newTorrentio(cfg), jackett: newJackett(cfg), local: newLocalRoute(cfg),
 		transcoder: t, durs: map[string]float64{}, runs: map[string]*hlsRun{}}
 }
 
@@ -126,6 +127,11 @@ func (a *addon) play(w http.ResponseWriter, r *http.Request) {
 	idx, err := strconv.Atoi(r.PathValue("idx"))
 	if !hashRe.MatchString(hash) || err != nil {
 		http.Error(w, "bad torrent reference", http.StatusBadRequest)
+		return
+	}
+	if u := a.local.redirect(r); u != "" {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, u, http.StatusFound)
 		return
 	}
 	a.streamer.ServePlay(w, r, strings.ToLower(hash), idx)

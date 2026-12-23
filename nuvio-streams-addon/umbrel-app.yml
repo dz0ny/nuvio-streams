@@ -22,6 +22,15 @@ environment:
     services:
       - web
     note: Comma-separated manifest URLs of extra add-ons the web app starts with.
+  - name: LOCAL_URL
+    services:
+      - web
+    default: http://umbrel.local:8797
+    note: Address of this app on your home network. Devices at home that use a Cloudflare address play from here when they can reach it. An IP address works on more devices than umbrel.local.
+  - name: HOME_NETWORKS
+    services:
+      - web
+    note: Optional. Your home's public IPv6 network, such as 2001:db8:1:2::/64, so devices that use IPv6 are recognised as being at home. IPv4 is found automatically.
 category: media
 name: Nuvio Streams
 version: "0.1.1"

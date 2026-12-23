@@ -45,9 +45,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	a := newAddon(cfg, streamer, tr)
+	go a.local.watch(context.Background())
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           newAddon(cfg, streamer, tr).handler(),
+		Handler:           a.handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	log.Printf("listening on :%s, torrent port %d, cache %d GB in %s", cfg.Port, cfg.TorrentPort, cfg.CacheBytes>>30, cfg.DataDir)
