@@ -53,8 +53,8 @@ func TestRealFFmpegConvertsHDR(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "in.mkv")
 	if out, err := exec.Command(f.ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=2560x1440:r=24:d=8",
-		"-vf", "format=yuv420p10le", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none",
-		"-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc", src).CombinedOutput(); err != nil {
+		"-vf", "format=yuv420p10le,setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
+		"-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none", src).CombinedOutput(); err != nil {
 		t.Skipf("no test clip: %v %s", err, out)
 	}
 	m, err := f.Probe(context.Background(), src)
