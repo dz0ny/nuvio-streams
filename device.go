@@ -197,6 +197,13 @@ func (d *devices) listed(hash, title string) {
 	d.title[hash] = title
 }
 
+// titleOf is the title a torrent was last listed for, such as movie/tt1.
+func (d *devices) titleOf(hash string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.title[hash]
+}
+
 // appName tells players apart as far as their user agent does.
 func appName(ua string) string {
 	for _, p := range [][2]string{{"Android TV", "Android TV"}, {"BRAVIA", "Android TV"}, {"Apple TV", "Apple TV"},
@@ -460,11 +467,6 @@ func (a *addon) deviceHLS(w http.ResponseWriter, r *http.Request) {
 		a.local.logRoute(r, hash, idx, a.local.awayRoute(r))
 	}
 	a.webHLS(w, r)
-	what := "H.264, converted"
-	if f, ok := a.knownFormat(src); ok {
-		what += " from " + f.String()
-	}
-	a.devices.sent(id, what)
 }
 
 // mayConvert reports whether the asking device might be sent a conversion.

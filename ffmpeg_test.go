@@ -10,15 +10,15 @@ import (
 )
 
 func TestFFmpegArgs(t *testing.T) {
-	cpu := strings.Join(ffmpeg{}.args("SRC", 3, 7, "/d", "/p.m3u8", ""), " ")
-	gpu := strings.Join(ffmpeg{}.args("SRC", 3, 7, "/d", "/p.m3u8", "/dev/dri/renderD128"), " ")
+	cpu := strings.Join(ffmpeg{q: qualities[0]}.args("SRC", 3, 7, "/d", "/p.m3u8", ""), " ")
+	gpu := strings.Join(ffmpeg{q: qualities[0]}.args("SRC", 3, 7, "/d", "/p.m3u8", "/dev/dri/renderD128"), " ")
 	for _, s := range []string{"-c:v libx264", "-maxrate 5600k", "-ss 18 -i SRC", "-t 24", "-start_number 3", "/d/%d.ts", "-bf 0"} {
 		if !strings.Contains(cpu, s) {
 			t.Errorf("cpu args miss %q: %s", s, cpu)
 		}
 	}
 	for _, s := range []string{"-hwaccel vaapi -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format vaapi -ss 18 -i SRC",
-		"scale_vaapi=", "-c:v h264_vaapi", "-b:v 5M -maxrate 5600k", "-t 24", "-bf 0", "-force_key_frames"} {
+		"scale_vaapi=", "-c:v h264_vaapi", "-b:v 5000k -maxrate 5600k", "-t 24", "-bf 0", "-force_key_frames"} {
 		if !strings.Contains(gpu, s) {
 			t.Errorf("gpu args miss %q: %s", s, gpu)
 		}
@@ -26,15 +26,15 @@ func TestFFmpegArgs(t *testing.T) {
 	if strings.Contains(gpu, "libx264") || strings.Contains(cpu, "vaapi") {
 		t.Error("encoders mixed up")
 	}
-	if strings.Contains(strings.Join(ffmpeg{}.args("SRC", 3, -1, "/d", "/p", ""), " "), " -t ") {
+	if strings.Contains(strings.Join(ffmpeg{q: qualities[0]}.args("SRC", 3, -1, "/d", "/p", ""), " "), " -t ") {
 		t.Error("an open-ended run must not be limited")
 	}
 }
 
 func TestFFmpegTonemapsHDR(t *testing.T) {
 	for _, dev := range []string{"", "/dev/dri/renderD128"} {
-		sdr := strings.Join(ffmpeg{}.args("SRC", 0, -1, "/d", "/p", dev), " ")
-		hdr := strings.Join(ffmpeg{hdr: "smpte2084"}.args("SRC", 0, -1, "/d", "/p", dev), " ")
+		sdr := strings.Join(ffmpeg{q: qualities[0]}.args("SRC", 0, -1, "/d", "/p", dev), " ")
+		hdr := strings.Join(ffmpeg{hdr: "smpte2084", q: qualities[0]}.args("SRC", 0, -1, "/d", "/p", dev), " ")
 		if strings.Contains(sdr, "tonemap") || !strings.Contains(hdr, "tonemap=hable") || !strings.Contains(hdr, "color_trc=smpte2084") {
 			t.Errorf("device %q:\n%s\n%s", dev, sdr, hdr)
 		}
@@ -61,7 +61,7 @@ func TestRealFFmpegConvertsHDR(t *testing.T) {
 	if err != nil || m.HDR != "smpte2084" || m.Format != (format{Codec: "hevc", Ten: true, UHD: true}) {
 		t.Fatalf("probe = %+v %v", m, err)
 	}
-	if err := f.Encode(context.Background(), src, m.HDR, 0, -1, dir); err != nil {
+	if err := f.Encode(context.Background(), src, m.HDR, qualities[0], 0, -1, dir); err != nil {
 		t.Fatal(err)
 	}
 	out, err := exec.Command(f.ffprobe, "-v", "error", "-select_streams", "v", "-show_entries",
@@ -71,6 +71,20 @@ func TestRealFFmpegConvertsHDR(t *testing.T) {
 	}
 	if !haveSeg(dir, 1) {
 		t.Error("second segment missing")
+	}
+	low := t.TempDir()
+	if err := f.Encode(context.Background(), src, m.HDR, qualities[2], 0, -1, low); err != nil {
+		t.Fatal(err)
+	}
+	size := func(d string) string {
+		out, _ := exec.Command(f.ffprobe, "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height,start_pts", "-of", "csv=p=0", segPath(d, 1)).Output()
+		line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+		return line
+	}
+	// players go from one quality to another between any two segments
+	hi, lo := strings.Split(size(dir), ","), strings.Split(size(low), ",")
+	if len(hi) < 3 || len(lo) < 3 || lo[0] != "854" || hi[2] != lo[2] {
+		t.Errorf("second segments: %v and %v, want the same start", hi, lo)
 	}
 }
 
@@ -89,7 +103,7 @@ exit 1
 	os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o755)
 	dir := t.TempDir()
 	f := ffmpeg{ffmpeg: filepath.Join(bin, "ffmpeg"), vaapi: "/dev/dri/renderD128"}
-	if err := f.Encode(context.Background(), "SRC", "", 5, -1, dir); err != nil {
+	if err := f.Encode(context.Background(), "SRC", "", qualities[0], 5, -1, dir); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(log)

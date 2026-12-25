@@ -277,7 +277,7 @@ func TestParseProbe(t *testing.T) {
 	 {"codec_type":"video","codec_name":"hevc","pix_fmt":"yuv420p10le","width":3840,"height":1600,"color_transfer":"smpte2084",
 	  "side_data_list":[{"side_data_type":"DOVI configuration record"}]},
 	 {"codec_type":"audio","codec_name":"eac3"}],"format":{"duration":"3600.5"}}`))
-	if err != nil || m != (mediaInfo{hevc4KD, 3600.5, "smpte2084"}) {
+	if err != nil || m != (mediaInfo{hevc4KD, 3600.5, "smpte2084", 3840, 1600}) {
 		t.Errorf("probe = %+v %v", m, err)
 	}
 	if s := m.Format.String(); s != "4K H.265 10-bit Dolby Vision" {
@@ -331,7 +331,11 @@ func TestAwayFromHomeEverythingIsConverted(t *testing.T) {
 		t.Errorf("away playlist = %d", w.Code)
 	}
 	id := "away/" + out + "/Android TV"
-	if d := g.a.devices.get(id); d.Last != "H.264, converted from H.264" {
+	t.Cleanup(g.a.stopHLS)
+	if w := req("/tok/hls/"+hashN(1)+"/0/1.ts?q=720", out, tvUA); w.Code != 200 {
+		t.Errorf("away segment = %d", w.Code)
+	}
+	if d := g.a.devices.get(id); d.Last != "H.264 720p, converted from H.264" {
 		t.Errorf("device = %+v", d)
 	}
 	// choosing Original on the status page brings the file itself back

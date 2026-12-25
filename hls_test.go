@@ -34,7 +34,7 @@ func (f *fakeTranscoder) Probe(ctx context.Context, src string) (mediaInfo, erro
 // Encode writes three segments from firstSeg on, each complete before it
 // appears (as ffmpeg's temp_file flag does), stopping early at stop, then
 // idles until cancelled.
-func (f *fakeTranscoder) Encode(ctx context.Context, src, hdr string, firstSeg, stop int, dir string) error {
+func (f *fakeTranscoder) Encode(ctx context.Context, src, hdr string, q quality, firstSeg, stop int, dir string) error {
 	f.mu.Lock()
 	f.segs = append(f.segs, fmt.Sprint(firstSeg))
 	f.stops = append(f.stops, stop)
@@ -267,7 +267,7 @@ func TestHLSEncoderStopsAtCachedSegments(t *testing.T) {
 	tr := &fakeTranscoder{dur: 120}
 	_, a := hlsServer(t, tr)
 	t.Cleanup(a.stopHLS)
-	dir := a.hlsDir(hashA, 0, "")
+	dir := a.hlsDir(hashA, 0, "", qualities[0])
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "10.ts"), []byte("ts 10"), 0o644)
 	if w := authGet(a.handler(), "/web/hls/"+hashA+"/0/8.ts", "pw"); w.Body.String() != "ts 8" {
@@ -282,7 +282,7 @@ func TestHLSEncoderStopsAtCachedSegments(t *testing.T) {
 
 func TestHLSCachePrune(t *testing.T) {
 	_, a := hlsServer(t, &fakeTranscoder{})
-	dir := a.hlsDir(hashA, 0, "")
+	dir := a.hlsDir(hashA, 0, "", qualities[0])
 	os.MkdirAll(dir, 0o755)
 	now := time.Now()
 	for i, age := range []time.Duration{3 * time.Hour, 2 * time.Hour, time.Hour} {

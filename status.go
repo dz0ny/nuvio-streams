@@ -25,6 +25,7 @@ func (a *addon) statusPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []row
 	var disk, hlsTotal int64
+	names := map[string]string{}
 	for _, e := range list {
 		rw := row{TorrentInfo: e, CanPreload: e.Size > 0 && e.Done < e.Size && !e.Preloading}
 		switch {
@@ -56,6 +57,7 @@ func (a *addon) statusPage(w http.ResponseWriter, r *http.Request) {
 			rw.Transcoded = humanBytes(n)
 		}
 		disk += e.OnDisk
+		names[e.Hash] = e.Name
 		rows = append(rows, rw)
 	}
 	for _, n := range hls {
@@ -67,6 +69,7 @@ func (a *addon) statusPage(w http.ResponseWriter, r *http.Request) {
 		"Manifests": a.manifests(r),
 		"Rows":      rows,
 		"Devices":   a.deviceRows(),
+		"Watched":   a.watchRows(names),
 		"Disk":      humanBytes(disk),
 		"DiskMax":   humanBytes(a.cfg.CacheBytes),
 		"HLS":       humanBytes(hlsTotal),
@@ -239,6 +242,7 @@ form{margin:0}
 .Playing{color:#7ee787}.Downloading,.Preloading{color:#6aaeff}
 .bar{height:6px;background:#333;border-radius:3px;margin-top:10px;overflow:hidden}
 .bar i{display:block;height:6px;background:#4f9dff}
+.w{padding:12px 0;border-top:1px solid #2a2a2a}
 .act{display:flex;gap:8px;margin-top:12px}
 .act form{flex:1}
 button,.btn{display:block;width:100%;min-height:48px;padding:8px 14px;font:inherit;line-height:1.2;text-align:center;text-decoration:none;
@@ -297,8 +301,14 @@ button:focus,.btn:focus{outline:none;border-color:#fff}
 {{else}}
 <p>Nothing loaded or cached.</p>
 {{end}}
+{{if .Watched}}<h2>Watched</h2>
+{{range .Watched}}<div class="w">
+ <div class="name">{{.Title}}</div>
+ <div class="meta">{{.Device}} · {{if .Now}}<span class="Playing">watching now</span>, since {{end}}<time datetime="{{.When}}">{{.Ago}}</time> · {{.For}} · {{.What}}</div>
+</div>
+{{end}}{{end}}
 {{if .Devices}}<h2>Devices</h2>
-<p>Auto sends the original and converts to H.264 only what a device can't play. Away from home, everything is converted to HD at up to 6 Mbit/s unless you choose Original.</p>
+<p>Auto sends the original and converts to H.264 only what a device can't play. Away from home, everything is converted to 1080p, 720p or 480p, as the connection allows, unless you choose Original.</p>
 {{range $d := .Devices}}<div class="t dev">
  <div class="main"><div class="name">{{.Name}}</div><div class="meta">{{.Detail}}</div></div>
  <form class="modes" method="post" action="/status/device">
@@ -319,6 +329,10 @@ function copyURL(b){var i=b.previousElementSibling;i.select();
  var ok=function(){b.textContent='Copied'};
  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(i.value).then(ok)}
  else if(document.execCommand('copy')){ok()}}
+// The server does not know the reader's time zone.
+function times(){document.querySelectorAll('time').forEach(function(t){
+ t.textContent=new Date(t.dateTime).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})}
+times();
 // Update the list in place: reloading would lose the scroll position and
 // swallow taps. A button being pressed is left alone, and focus is kept.
 (function(){
@@ -333,6 +347,7 @@ function copyURL(b){var i=b.previousElementSibling;i.select();
    last=n.innerHTML;
    var k=live.contains(document.activeElement)&&document.activeElement.getAttribute('data-k');
    live.innerHTML=last;
+   times();
    if(k){live.querySelectorAll('[data-k]').forEach(function(b){if(b.getAttribute('data-k')===k){b.focus({preventScroll:true})}})}
   }).catch(function(){off.hidden=false}).then(next)}
  function next(){setTimeout(tick,5000)}

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Streamer serves one file of a torrent over HTTP.
@@ -33,6 +34,8 @@ type addon struct {
 
 	transcoder Transcoder // nil without ffmpeg: the web app then gets direct links
 	devices    *devices
+	history    *history
+	titles     *jackett // looks up names on Cinemeta
 	mediaMu    sync.Mutex
 	media      map[string]mediaInfo // by source URL
 	probing    sync.Map             // sources being probed in the background
@@ -51,7 +54,8 @@ func NewServer(cfg Config, s Streamer) http.Handler {
 }
 
 func newAddon(cfg Config, s Streamer, t Transcoder) *addon {
-	return &addon{cfg: cfg, streamer: s, upstream: newTorrentio(cfg), jackett: newJackett(cfg), local: newLocalRoute(cfg),
+	titles := &jackett{cinemeta: strings.TrimRight(cfg.CinemetaURL, "/"), client: &http.Client{Timeout: 20 * time.Second}, meta: map[string]metaInfo{}}
+	return &addon{cfg: cfg, history: newHistory(cfg.DataDir), titles: titles, streamer: s, upstream: newTorrentio(cfg), jackett: newJackett(cfg), local: newLocalRoute(cfg),
 		transcoder: t, devices: newDevices(cfg.DataDir), media: map[string]mediaInfo{}, runs: map[string]*hlsRun{}}
 }
 
@@ -146,6 +150,9 @@ func (a *addon) play(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if w = a.adapt(w, r, hash, idx); w != nil {
+		if r.Method == http.MethodGet {
+			w = a.watchOriginal(w, r, hash, idx)
+		}
 		a.streamer.ServePlay(w, r, hash, idx)
 	}
 }

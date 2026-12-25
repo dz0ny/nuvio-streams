@@ -49,6 +49,8 @@ type mediaInfo struct {
 	Format   format
 	Duration float64
 	HDR      string // transfer curve of HDR video: smpte2084, arib-std-b67, or ""
+	Width    int
+	Height   int
 }
 
 func (f ffmpeg) Probe(ctx context.Context, src string) (mediaInfo, error) {
@@ -89,6 +91,7 @@ func parseProbe(b []byte) (mediaInfo, error) {
 		}
 		m.Format = format{Codec: s.Codec, UHD: s.Width > 2048 || s.Height > 1200,
 			Ten: strings.Contains(s.PixFmt, "10") || strings.Contains(s.PixFmt, "12")}
+		m.Width, m.Height = s.Width, s.Height
 		for _, x := range s.Side {
 			m.Format.DV = m.Format.DV || strings.HasPrefix(x.Type, "DOVI")
 		}

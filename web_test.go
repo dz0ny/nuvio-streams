@@ -274,10 +274,10 @@ func TestStatusDelete(t *testing.T) {
 	st := &statusStreamer{}
 	a := newAddon(cfg, st, nil)
 	h := a.handler()
-	segs := a.hlsDir(hashC, 0, "")
+	segs := a.hlsDir(hashC, 0, "", qualities[0])
 	os.MkdirAll(segs, 0o755)
 	os.WriteFile(filepath.Join(segs, "0.ts"), []byte("x"), 0o644)
-	other := a.hlsDir(hashA, 0, "")
+	other := a.hlsDir(hashA, 0, "", qualities[0])
 	os.MkdirAll(other, 0o755)
 
 	del := func(form, origin string) *httptest.ResponseRecorder {

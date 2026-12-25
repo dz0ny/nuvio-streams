@@ -51,7 +51,7 @@ It runs as one container on an Umbrel or any Linux server.
 | Streaming | Plain HTTP with seeking, straight from the torrent as it downloads |
 | Web app | NuvioTV in the browser, behind a password |
 | Transcoding | H.264/AAC for browsers, on the GPU or the CPU |
-| Status page | Torrents, disk use and add-on links, with preload and delete |
+| Status page | Torrents, disk use, what was watched on which device, and add-on links, with preload and delete |
 | Storage | Separate size limits for torrents and transcoded video |
 | Access | A secret in the add-on link, and a password on the pages |
 
@@ -78,8 +78,9 @@ Auto also starts the learning over. Devices are told apart by their address on
 the home network and the app they use.
 
 Away from home your upload speed is the limit, so devices there get every
-video as H.264 with stereo AAC sound, in HD (1920x1080 at most) and up to
-6 Mbit/s, whatever the release is. Choose **Original** for a device to turn
+video as H.264 with stereo AAC sound, whatever the release is. The player
+moves between 1080p (about 6 Mbit/s), 720p (3) and 480p (1.5) as the connection
+allows; players built on FFmpeg or mpv can't, and get 1080p. Choose **Original** for a device to turn
 that off. Without `LOCAL_URL`, everything that comes through Cloudflare counts
 as away.
 
