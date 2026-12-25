@@ -243,10 +243,14 @@ func (a *addon) webHLS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, named := askedQuality(r)
-	if seg < 0 && !named && a.adapts(r) {
+	if id, _ := a.devices.identify(r, a.local.atHome); seg < 0 && !named && isAway(id) {
+		q = a.devices.mostFor(appOf(id))
+		named = q != qualities[0]
+	}
+	if seg < 0 && r.URL.Query().Get("q") == "" && a.adapts(r) {
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		w.Header().Set("Cache-Control", "no-cache")
-		io.WriteString(w, masterPlaylist(media.Width, media.Height, ep))
+		io.WriteString(w, masterPlaylist(media.Width, media.Height, q.Height, ep))
 		return
 	}
 	total := media.Duration

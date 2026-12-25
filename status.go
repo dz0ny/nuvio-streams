@@ -69,6 +69,7 @@ func (a *addon) statusPage(w http.ResponseWriter, r *http.Request) {
 		"Manifests": a.manifests(r),
 		"Rows":      rows,
 		"Devices":   a.deviceRows(),
+		"Qualities": a.qualityRows(),
 		"Watched":   a.watchRows(names),
 		"Disk":      humanBytes(disk),
 		"DiskMax":   humanBytes(a.cfg.CacheBytes),
@@ -253,6 +254,7 @@ button:focus,.btn:focus{outline:none;border-color:#fff}
 .pre{background:#1d2a3a;color:#8fc1ff}
 .btn,.modes .on{background:#2563eb;color:#fff}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.most{grid-template-columns:1fr 1fr 1fr}
 .man{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
 .man input{grid-column:1/-1;width:100%;min-width:0;min-height:48px;background:#111;color:#ddd;border:1px solid #444;border-radius:10px;padding:8px 12px;font:inherit;text-overflow:ellipsis}
 #off{position:sticky;top:0;z-index:1;margin:8px 0;padding:12px 14px;background:#3a1d22;color:#ff8a9a;border-radius:10px}
@@ -314,6 +316,16 @@ button:focus,.btn:focus{outline:none;border-color:#fff}
  <form class="modes" method="post" action="/status/device">
   <input type="hidden" name="id" value="{{.ID}}">
   {{range .Modes}}<button name="mode" value="{{.Mode}}" data-k="{{.Mode}} {{$d.ID}}" aria-pressed="{{.On}}"{{if .On}} class="on"{{end}}>{{.Label}}</button>{{end}}
+ </form>
+</div>
+{{end}}{{end}}
+{{if .Qualities}}<h2>Quality away from home</h2>
+<p>The most each app gets, from its next play on. 1080p takes about 6 Mbit/s, 720p 3 and 480p 1.5. Auto follows the connection in apps that can switch. Apple TV and mpv players can't, and get 1080p.</p>
+{{range $q := .Qualities}}<div class="t dev">
+ <div class="main"><div class="name">{{.App}}</div></div>
+ <form class="modes most" method="post" action="/status/quality">
+  <input type="hidden" name="app" value="{{.App}}">
+  {{range .Modes}}<button name="q" value="{{.Mode}}" data-k="q{{.Mode}} {{$q.App}}" aria-pressed="{{.On}}"{{if .On}} class="on"{{end}}>{{.Label}}</button>{{end}}
  </form>
 </div>
 {{end}}{{end}}

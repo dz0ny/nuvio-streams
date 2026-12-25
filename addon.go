@@ -72,6 +72,7 @@ func (a *addon) handler() http.Handler {
 	mux.HandleFunc("POST /status/delete", a.webAuth(a.statusDelete))
 	mux.HandleFunc("POST /status/preload", a.webAuth(a.statusPreload))
 	mux.HandleFunc("POST /status/device", a.webAuth(a.statusDevice))
+	mux.HandleFunc("POST /status/quality", a.webAuth(a.statusQuality))
 	mux.HandleFunc("GET /web/hls/{hash}/{idx}/{file}", a.webAuth(a.webHLS))
 	return mux
 }

@@ -115,11 +115,12 @@ type devices struct {
 	list  map[string]*device
 	plays map[string]map[string]*playing // by device, then source
 	title map[string]string              // by torrent: the title it was last listed for
+	most  map[string]int                 // by app: the height it gets at most away from home
 }
 
 func newDevices(dataDir string) *devices {
 	d := &devices{now: time.Now, gateway: defaultGateway(), list: map[string]*device{},
-		plays: map[string]map[string]*playing{}, title: map[string]string{}}
+		plays: map[string]map[string]*playing{}, title: map[string]string{}, most: map[string]int{}}
 	if dataDir == "" {
 		return d
 	}
@@ -131,6 +132,12 @@ func newDevices(dataDir string) *devices {
 		}
 		for _, x := range l {
 			d.list[x.ID] = x
+		}
+	}
+	if b, err := os.ReadFile(d.mostPath()); err == nil {
+		if err := json.Unmarshal(b, &d.most); err != nil || d.most == nil {
+			log.Printf("quality choices: %v", err)
+			d.most = map[string]int{}
 		}
 	}
 	return d
@@ -207,7 +214,7 @@ func (d *devices) titleOf(hash string) string {
 // appName tells players apart as far as their user agent does.
 func appName(ua string) string {
 	for _, p := range [][2]string{{"Android TV", "Android TV"}, {"BRAVIA", "Android TV"}, {"Apple TV", "Apple TV"},
-		{"AppleTV", "Apple TV"}, {"iPhone", "iPhone"}, {"iPad", "iPad"}, {"Tizen", "Samsung TV"}, {"Web0S", "LG TV"},
+		{"AppleTV", "Apple TV"}, {"NuvioTV/MPVKit", "Apple TV"}, {"iPhone", "iPhone"}, {"iPad", "iPad"}, {"Tizen", "Samsung TV"}, {"Web0S", "LG TV"},
 		{"webOS", "LG TV"}, {"Vega", "Fire TV"}, {"Android", "Android"}, {"ExoPlayer", "Android"}, {"okhttp", "Android"},
 		{"Darwin", "Apple device"}, {"AppleCoreMedia", "Apple device"}, {"Macintosh", "Mac"}, {"Windows", "Windows"}} {
 		if strings.Contains(ua, p[0]) {

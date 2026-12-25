@@ -347,3 +347,16 @@ func TestAwayFromHomeEverythingIsConverted(t *testing.T) {
 		t.Errorf("away link in original mode = %s", u)
 	}
 }
+
+func TestAppName(t *testing.T) {
+	for ua, want := range map[string]string{
+		"NuvioTV/MPVKit": "Apple TV",
+		"libmpv":         "mpv player",
+		tvUA:             "Android TV",
+		"":               "Other player",
+	} {
+		if got := appName(ua); got != want {
+			t.Errorf("%q = %q, want %q", ua, got, want)
+		}
+	}
+}

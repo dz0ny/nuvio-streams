@@ -80,7 +80,9 @@ the home network and the app they use.
 Away from home your upload speed is the limit, so devices there get every
 video as H.264 with stereo AAC sound, whatever the release is. The player
 moves between 1080p (about 6 Mbit/s), 720p (3) and 480p (1.5) as the connection
-allows; players built on FFmpeg or mpv can't, and get 1080p. Choose **Original** for a device to turn
+allows; players built on FFmpeg or mpv (Nuvio on iPhone and Apple TV) can't, and get
+1080p. Under **Quality away from home** on the status page you can limit an app
+to 720p or 480p. Choose **Original** for a device to turn
 that off. Without `LOCAL_URL`, everything that comes through Cloudflare counts
 as away.
 
