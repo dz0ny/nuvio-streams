@@ -23,7 +23,7 @@ const segmentSeconds = 6
 
 // segmentVersion names the current segment encoding (see webHLS). Segments
 // kept on disk under another version are deleted.
-const segmentVersion = "3"
+const segmentVersion = "4"
 
 // Transcoder turns a video file reachable over HTTP into browser-playable
 // HLS: its format, and an encoder that writes H.264/AAC MPEG-TS segments
@@ -83,7 +83,11 @@ func (f ffmpeg) findVAAPI() string {
 	return ""
 }
 
-const vaapiScale = "scale_vaapi=w=-2:h='min(1080,ih)':format=nv12"
+// fitHD shrinks a picture to fit in 1920x1080, the most every H.264 player
+// takes. Limiting only the height would leave wide films 2592 across.
+const fitHD = "w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+
+const vaapiScale = "scale_vaapi=" + fitHD + ":format=nv12"
 
 // tonemap turns HDR colours into the ordinary ones H.264 players expect;
 // without it they look washed out. in is the video's HDR transfer curve.
@@ -151,11 +155,11 @@ func (f ffmpeg) run(ctx context.Context, args []string) error {
 func (f ffmpeg) args(src string, firstSeg, stop int, dir, playlist, vaapi string) []string {
 	ss := strconv.Itoa(firstSeg * segmentSeconds)
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
-	scaleGPU, scaleCPU := vaapiScale, "scale=-2:'min(1080,ih)',"
+	scaleGPU, scaleCPU := vaapiScale, "scale="+fitHD+","
 	if f.hdr != "" {
 		// The GPU decodes, shrinks and encodes; the colours are done on the CPU
 		// in between, on the smaller picture.
-		scaleGPU = "scale_vaapi=w=-2:h='min(1080,ih)':format=p010,hwdownload,format=p010le,format=yuv420p10le," +
+		scaleGPU = "scale_vaapi=" + fitHD + ":format=p010,hwdownload,format=p010le,format=yuv420p10le," +
 			tonemap(f.hdr) + ",format=yuv420p,format=nv12,hwupload"
 		scaleCPU += tonemap(f.hdr) + ","
 	}
@@ -166,15 +170,15 @@ func (f ffmpeg) args(src string, firstSeg, stop int, dir, playlist, vaapi string
 		a = append(a, "-hwaccel", "vaapi", "-hwaccel_device", vaapi, "-hwaccel_output_format", "vaapi")
 	}
 	a = append(a, "-ss", ss, "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn")
-	// About 4 Mbit/s, so segments cross the Cloudflare tunnel (a home upload
-	// link) several times faster than they play.
+	// At most 6 Mbit/s with the audio and the MPEG-TS around it, so a home
+	// upload link carries it to a device that is away.
 	if vaapi != "" {
 		a = append(a, "-vf", scaleGPU,
-			"-c:v", "h264_vaapi", "-rc_mode", "VBR", "-b:v", "4M", "-maxrate", "5M", "-bufsize", "10M",
+			"-c:v", "h264_vaapi", "-rc_mode", "VBR", "-b:v", "5M", "-maxrate", "5600k", "-bufsize", "5600k",
 			"-profile:v", "high")
 	} else {
 		a = append(a, "-vf", scaleCPU+"format=yuv420p",
-			"-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", "5M", "-bufsize", "10M",
+			"-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", "5600k", "-bufsize", "5600k",
 			"-profile:v", "high", "-level", "4.1", "-sc_threshold", "0")
 	}
 	// One continuous run keeps timestamps in order across segments; keyframes

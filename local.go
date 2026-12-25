@@ -99,16 +99,32 @@ func (l *localRoute) redirect(r *http.Request) (to, route string) {
 	return l.url + r.URL.EscapedPath() + "?" + q.Encode(), routeSent
 }
 
-// logRoute logs the route of a play once, not for each of the many range
-// requests a player makes. It reports whether it did.
-func (l *localRoute) logRoute(r *http.Request, hash string, idx int, route string) bool {
+// clientIP is the address a play came from: the public one for a play over
+// the relay, else the one on the home network. It is "unknown" for anything
+// that is not an address, so a request cannot write its own log lines.
+func clientIP(r *http.Request) string {
 	client := r.URL.Query().Get(localMark)
 	if client == "" {
 		client = r.Header.Get("Cf-Connecting-Ip")
 	}
 	if client == "" {
+		f := r.Header.Get("X-Forwarded-For")
+		client = strings.TrimSpace(f[strings.LastIndexByte(f, ',')+1:])
+	}
+	if client == "" {
 		client, _, _ = net.SplitHostPort(r.RemoteAddr)
 	}
+	ip, err := netip.ParseAddr(client)
+	if err != nil {
+		return "unknown"
+	}
+	return ip.Unmap().WithZone("").String()
+}
+
+// logRoute logs the route of a play, and who asked for it, once, not for each of the many range
+// requests a player makes. It reports whether it did.
+func (l *localRoute) logRoute(r *http.Request, hash string, idx int, route string) bool {
+	client := clientIP(r)
 	key := fmt.Sprintf("%s %s/%d %s", client, hash, idx, route)
 	l.mu.Lock()
 	now := l.now()
@@ -123,7 +139,7 @@ func (l *localRoute) logRoute(r *http.Request, hash string, idx int, route strin
 	if seen && now.Sub(last) < routeQuiet {
 		return false
 	}
-	log.Printf("play %s/%d: %s", hash, idx, route)
+	log.Printf("play %s/%d: %s, from %s (%s)", hash, idx, route, client, appName(r.UserAgent()))
 	return true
 }
 
@@ -169,6 +185,17 @@ func (l *localRoute) try(ip netip.Addr) (ok bool, why string) {
 	}
 	c.tries++
 	return true, ""
+}
+
+// awayRoute is the route of a play from outside, as redirect names it.
+func (l *localRoute) awayRoute(r *http.Request) string {
+	switch {
+	case r.Header.Get("Cf-Connecting-Ip") == "":
+		return routeDirect
+	case l.url == "":
+		return routeOff
+	}
+	return routeAway
 }
 
 // atHome reports whether a public address is one of ours.

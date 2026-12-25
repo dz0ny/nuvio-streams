@@ -57,6 +57,7 @@ func authGet(h http.Handler, path, pass string) *httptest.ResponseRecorder {
 	if pass != "" {
 		r.SetBasicAuth("me", pass)
 	}
+	r.RemoteAddr = "192.168.1.9:1"
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w

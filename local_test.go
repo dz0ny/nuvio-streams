@@ -168,3 +168,27 @@ type okStreamer struct{ nopStreamer }
 func (okStreamer) ServePlay(w http.ResponseWriter, r *http.Request, hash string, idx int) {
 	w.WriteHeader(http.StatusOK)
 }
+
+func TestClientIP(t *testing.T) {
+	for _, c := range []struct{ query, cf, xff, want string }{
+		{"", "198.51.100.7", "172.18.0.1", "198.51.100.7"},
+		{"", "2001:db8::1", "", "2001:db8::1"},
+		{"?lan=203.0.113.9", "", "192.168.1.5", "203.0.113.9"},
+		{"", "", "1.2.3.4, ::ffff:192.168.1.5", "192.168.1.5"},
+		{"", "", "", "192.0.2.1"},
+		{"?lan=x%0Afake+line", "", "", "unknown"},
+		{"", "nonsense", "", "unknown"},
+		{"", "fe80::1%x\nfake", "", "fe80::1"},
+	} {
+		r := httptest.NewRequest("GET", "/"+c.query, nil)
+		if c.cf != "" {
+			r.Header.Set("Cf-Connecting-Ip", c.cf)
+		}
+		if c.xff != "" {
+			r.Header.Set("X-Forwarded-For", c.xff)
+		}
+		if got := clientIP(r); got != c.want {
+			t.Errorf("%+v: got %q", c, got)
+		}
+	}
+}

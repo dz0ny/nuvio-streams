@@ -277,7 +277,7 @@ function copyURL(b){var i=b.previousElementSibling;i.select();
 <p class="sum">Nothing loaded or cached.</p>
 {{end}}
 {{if .Devices}}<h2>Devices</h2>
-<p class="sum">Auto sends the original and converts to H.264 only what a device can't play.</p>
+<p class="sum">Auto sends the original and converts to H.264 only what a device can't play. Away from home, everything is converted to HD at up to 6 Mbit/s unless you choose Original.</p>
 {{range .Devices}}<div class="t dev">
  <div class="main"><div class="name">{{.Name}}</div><div class="meta">{{.Detail}}</div></div>
  <form class="modes" method="post" action="/status/device">

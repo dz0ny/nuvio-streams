@@ -72,7 +72,7 @@ func TestHLSPlaylist(t *testing.T) {
 		t.Fatalf("playlist = %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
 	want := "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n" +
-		"#EXTINF:6.000,\n0.ts?v=3&ep=S01E02\n#EXTINF:6.000,\n1.ts?v=3&ep=S01E02\n#EXTINF:6.000,\n2.ts?v=3&ep=S01E02\n#EXTINF:2.000,\n3.ts?v=3&ep=S01E02\n#EXT-X-ENDLIST\n"
+		"#EXTINF:6.000,\n0.ts?v=4&ep=S01E02\n#EXTINF:6.000,\n1.ts?v=4&ep=S01E02\n#EXTINF:6.000,\n2.ts?v=4&ep=S01E02\n#EXTINF:2.000,\n3.ts?v=4&ep=S01E02\n#EXT-X-ENDLIST\n"
 	if w.Body.String() != want {
 		t.Errorf("playlist =\n%s\nwant\n%s", w.Body.String(), want)
 	}
@@ -181,6 +181,7 @@ func TestWebAppRequestsGetHLSWithoutPassword(t *testing.T) {
 	for site, wantHLS := range map[string]bool{"same-origin": true, "cross-site": false, "none": false} {
 		r := httptest.NewRequest("GET", "http://trr/tok/stream/movie/tt1.json", nil)
 		r.Header.Set("Sec-Fetch-Site", site)
+		r.RemoteAddr = "192.168.1.9:1"
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		u := streamsOf(t, w)[0]["url"].(string)

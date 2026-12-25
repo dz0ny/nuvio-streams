@@ -249,6 +249,8 @@ func TestIdentify(t *testing.T) {
 		{"172.18.0.1", "", "", "home/Android TV"},
 		{"172.18.0.9", "1.2.3.4", "203.0.113.7", "home/Android TV"},
 		{"172.18.0.9", "", "198.51.100.1", "away/198.51.100.1/Android TV"},
+		{"172.18.0.9", "100.90.1.2", "", "away/100.90.1.2/Android TV"},
+		{"172.18.0.9", "203.0.113.7", "", "home/203.0.113.7/Android TV"},
 		{"172.18.0.9", "", "2001:db8:1:2:3::4", "away/2001:db8:1:2::/64/Android TV"},
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
@@ -291,5 +293,53 @@ func TestDamagedDeviceListIsIgnored(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "devices.json"), []byte("{"), 0o600)
 	if l := newDevices(dir).all(); len(l) != 0 {
 		t.Errorf("devices = %+v", l)
+	}
+}
+
+func TestAwayFromHomeEverythingIsConverted(t *testing.T) {
+	var hits int32
+	tor := upstream(t, 200, `{"streams":[{"name":"T\n1080p","title":"X 1080p","infoHash":"`+hashN(1)+`","fileIdx":0,"behaviorHints":{"filename":"X.mkv"}}]}`, &hits, nil)
+	g := newRig(t)
+	g.a.upstream.base = tor.URL
+	g.file(1, "movie/tt1", h264)
+	req := func(path, cf, ua string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.RemoteAddr = "192.168.1.9:1"
+		r.Header.Set("User-Agent", ua)
+		if cf != "" {
+			r.Header.Set("Cf-Connecting-Ip", cf)
+		}
+		w := httptest.NewRecorder()
+		g.h.ServeHTTP(w, r)
+		return w
+	}
+	link := func(cf string) string {
+		return streamsOf(t, req("/tok/stream/movie/tt1.json", cf, "okhttp/5"))[0]["url"].(string)
+	}
+	const out = "198.51.100.1"
+	if u := link(out); !strings.HasSuffix(u, "/tok/hls/"+hashN(1)+"/0/index.m3u8") {
+		t.Errorf("away link = %s", u)
+	}
+	if u := link(""); !strings.Contains(u, "/tok/play/") {
+		t.Errorf("home link = %s", u)
+	}
+	play := "/tok/play/" + hashN(1) + "/0/a.mkv"
+	if w := req(play, out, tvUA); w.Code != http.StatusFound { // even plain H.264
+		t.Errorf("away play = %d", w.Code)
+	}
+	if w := req("/tok/hls/"+hashN(1)+"/0/index.m3u8", out, tvUA); w.Code != 200 {
+		t.Errorf("away playlist = %d", w.Code)
+	}
+	id := "away/" + out + "/Android TV"
+	if d := g.a.devices.get(id); d.Last != "H.264, converted from H.264" {
+		t.Errorf("device = %+v", d)
+	}
+	// choosing Original on the status page brings the file itself back
+	g.a.devices.setMode(id, modeOriginal)
+	if w := req(play, out, tvUA); w.Code != 200 {
+		t.Errorf("away play in original mode = %d", w.Code)
+	}
+	if u := link(out); !strings.Contains(u, "/tok/play/") {
+		t.Errorf("away link in original mode = %s", u)
 	}
 }

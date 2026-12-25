@@ -12,13 +12,13 @@ import (
 func TestFFmpegArgs(t *testing.T) {
 	cpu := strings.Join(ffmpeg{}.args("SRC", 3, 7, "/d", "/p.m3u8", ""), " ")
 	gpu := strings.Join(ffmpeg{}.args("SRC", 3, 7, "/d", "/p.m3u8", "/dev/dri/renderD128"), " ")
-	for _, s := range []string{"-c:v libx264", "-maxrate 5M", "-ss 18 -i SRC", "-t 24", "-start_number 3", "/d/%d.ts", "-bf 0"} {
+	for _, s := range []string{"-c:v libx264", "-maxrate 5600k", "-ss 18 -i SRC", "-t 24", "-start_number 3", "/d/%d.ts", "-bf 0"} {
 		if !strings.Contains(cpu, s) {
 			t.Errorf("cpu args miss %q: %s", s, cpu)
 		}
 	}
 	for _, s := range []string{"-hwaccel vaapi -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format vaapi -ss 18 -i SRC",
-		"scale_vaapi=", "-c:v h264_vaapi", "-b:v 4M -maxrate 5M", "-t 24", "-bf 0", "-force_key_frames"} {
+		"scale_vaapi=", "-c:v h264_vaapi", "-b:v 5M -maxrate 5600k", "-t 24", "-bf 0", "-force_key_frames"} {
 		if !strings.Contains(gpu, s) {
 			t.Errorf("gpu args miss %q: %s", s, gpu)
 		}
@@ -52,7 +52,7 @@ func TestRealFFmpegConvertsHDR(t *testing.T) {
 	}
 	dir := t.TempDir()
 	src := filepath.Join(dir, "in.mkv")
-	if out, err := exec.Command(f.ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=2560x1440:r=24:d=8",
+	if out, err := exec.Command(f.ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=2560x1072:r=24:d=8",
 		"-vf", "format=yuv420p10le,setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
 		"-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none", src).CombinedOutput(); err != nil {
 		t.Skipf("no test clip: %v %s", err, out)
@@ -65,8 +65,8 @@ func TestRealFFmpegConvertsHDR(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := exec.Command(f.ffprobe, "-v", "error", "-select_streams", "v", "-show_entries",
-		"stream=codec_name,pix_fmt,height,color_transfer", "-of", "csv=p=0", segPath(dir, 0)).Output()
-	if got := string(out); err != nil || !strings.Contains(got, "h264") || !strings.Contains(got, "1080") || strings.Contains(got, "smpte2084") {
+		"stream=codec_name,pix_fmt,width,height,color_transfer", "-of", "csv=p=0", segPath(dir, 0)).Output()
+	if got := string(out); err != nil || !strings.Contains(got, "h264") || !strings.Contains(got, "1920,804,yuv420p") || strings.Contains(got, "smpte2084") {
 		t.Errorf("segment = %q %v", got, err)
 	}
 	if !haveSeg(dir, 1) {

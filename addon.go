@@ -61,7 +61,7 @@ func (a *addon) handler() http.Handler {
 	mux.HandleFunc("/{token}/manifest.json", a.gate(a.manifest))
 	mux.HandleFunc("/{token}/stream/{type}/{id}", a.gate(a.stream))
 	mux.HandleFunc("/{token}/play/{hash}/{idx}/{name...}", a.gate(a.play))
-	mux.HandleFunc("/{token}/hls/{hash}/{idx}/{file}", a.gate(a.webHLS))
+	mux.HandleFunc("/{token}/hls/{hash}/{idx}/{file}", a.gate(a.deviceHLS))
 	mux.HandleFunc("/", a.webAuth(a.webApp))
 	mux.HandleFunc("POST /login", a.webLogin)
 	mux.HandleFunc("GET /status", a.webAuth(a.statusPage))

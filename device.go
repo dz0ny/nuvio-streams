@@ -74,6 +74,12 @@ func (d *device) fails(f format, now time.Time) bool {
 	return len(hashes) >= dropsMax
 }
 
+// always reports whether the device, known as id, gets every video converted:
+// the internet connection is the limit for one away from home.
+func (d *device) always(id string) bool {
+	return d.Mode == modeConvert || isAway(id) && d.Mode != modeOriginal
+}
+
 // converts reports whether the device gets f converted.
 func (d *device) converts(f format, now time.Time) bool {
 	switch d.Mode {
@@ -214,12 +220,7 @@ func (d *devices) identify(r *http.Request, atHome func(netip.Addr) bool) (id, n
 	app := appName(r.UserAgent())
 	if ip, err := netip.ParseAddr(r.Header.Get("Cf-Connecting-Ip")); err == nil {
 		if ip = ip.Unmap(); !atHome(ip) {
-			where := ip.String()
-			if ip.Is6() { // devices change the rest of the address daily
-				p, _ := ip.Prefix(64)
-				where = p.String()
-			}
-			return "away/" + where + "/" + app, app + " away (" + where + ")"
+			return away(ip, app)
 		}
 		return "home/" + app, app + " at home"
 	}
@@ -232,7 +233,39 @@ func (d *devices) identify(r *http.Request, atHome func(netip.Addr) bool) (id, n
 		return "home/" + app, app + " at home"
 	}
 	ip = ip.WithZone("")
+	// A VPN or an open port brings devices in without Cloudflare.
+	if !ip.IsPrivate() && !ip.IsLinkLocalUnicast() && !atHome(ip) {
+		return away(ip, app)
+	}
 	return "home/" + ip.String() + "/" + app, app + " at " + ip.String()
+}
+
+const awayPrefix = "away/"
+
+func away(ip netip.Addr, app string) (id, name string) {
+	where := ip.String()
+	if ip.Is6() { // devices change the rest of the address daily
+		p, _ := ip.Prefix(64)
+		where = p.String()
+	}
+	return awayPrefix + where + "/" + app, app + " away (" + where + ")"
+}
+
+// isAway reports whether an identified device is outside the home network.
+func isAway(id string) bool { return strings.HasPrefix(id, awayPrefix) }
+
+// wantsOriginal reports whether any app at the address of id is set to get
+// originals. Apps list streams under another name than they play them with.
+func (d *devices) wantsOriginal(id string) bool {
+	where := id[:strings.LastIndexByte(id, '/')+1]
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for k, x := range d.list {
+		if x.Mode == modeOriginal && strings.HasPrefix(k, where) {
+			return true
+		}
+	}
+	return false
 }
 
 // isInternal reports our own FFmpeg reading a file.
@@ -373,23 +406,17 @@ func (a *addon) adapt(w http.ResponseWriter, r *http.Request, hash string, idx i
 	src := a.hlsSource(hash, idx, ep)
 	p := a.devices.start(id, name, hash, src, a.knownFormat)
 	dev := a.devices.get(id)
+	if dev.always(id) {
+		a.toConverted(w, r, hash, idx, ep)
+		return nil
+	}
 	if dev.Mode != modeAuto || len(dev.Drops) > 0 {
 		// Only devices known to have trouble wait for the file's format.
 		ctx, cancel := context.WithTimeout(r.Context(), probeWait)
 		m, err := a.probe(ctx, src)
 		cancel()
-		if dev.Mode == modeConvert || err == nil && dev.converts(m.Format, a.devices.now()) {
-			what := "H.264, converted"
-			if err == nil {
-				what += " from " + m.Format.String()
-			}
-			a.devices.sent(id, what)
-			to := "/" + url.PathEscape(a.cfg.Token) + "/hls/" + hash + "/" + strconv.Itoa(idx) + "/index.m3u8"
-			if ep != "" {
-				to += "?ep=" + ep
-			}
-			w.Header().Set("Cache-Control", "no-store")
-			http.Redirect(w, r, to, http.StatusFound)
+		if err == nil && dev.converts(m.Format, a.devices.now()) {
+			a.toConverted(w, r, hash, idx, ep)
 			return nil
 		}
 		if err == nil {
@@ -404,11 +431,47 @@ func (a *addon) adapt(w http.ResponseWriter, r *http.Request, hash string, idx i
 	return &playWriter{w, func(n int) { a.devices.progress(id, p, n, a.knownFormat) }}
 }
 
+// toConverted sends a player on to the converted stream.
+func (a *addon) toConverted(w http.ResponseWriter, r *http.Request, hash string, idx int, ep string) {
+	to := "/" + url.PathEscape(a.cfg.Token) + "/hls/" + hash + "/" + strconv.Itoa(idx) + "/index.m3u8"
+	if ep != "" {
+		to += "?ep=" + ep
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, to, http.StatusFound)
+}
+
+// deviceHLS serves conversions to players, noting who plays one.
+func (a *addon) deviceHLS(w http.ResponseWriter, r *http.Request) {
+	hash := strings.ToLower(r.PathValue("hash"))
+	idx, err := strconv.Atoi(r.PathValue("idx"))
+	if r.PathValue("file") != "index.m3u8" || !hashRe.MatchString(hash) || err != nil || a.transcoder == nil {
+		a.webHLS(w, r)
+		return
+	}
+	id, name := a.devices.identify(r, a.local.atHome)
+	ep := r.URL.Query().Get("ep")
+	if !tagRe.MatchString(ep) {
+		ep = ""
+	}
+	src := a.hlsSource(hash, idx, ep)
+	a.devices.start(id, name, hash, src, a.knownFormat)
+	if isAway(id) { // the stream list links here directly
+		a.local.logRoute(r, hash, idx, a.local.awayRoute(r))
+	}
+	a.webHLS(w, r)
+	what := "H.264, converted"
+	if f, ok := a.knownFormat(src); ok {
+		what += " from " + f.String()
+	}
+	a.devices.sent(id, what)
+}
+
 // mayConvert reports whether the asking device might be sent a conversion.
 func (a *addon) mayConvert(r *http.Request) bool {
 	id, _ := a.devices.identify(r, a.local.atHome)
 	d := a.devices.get(id)
-	return d.Mode != modeAuto || len(d.Drops) > 0
+	return d.always(id) || d.Mode != modeAuto || len(d.Drops) > 0
 }
 
 func (a *addon) knownFormat(src string) (format, bool) {

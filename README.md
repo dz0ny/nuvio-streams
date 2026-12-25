@@ -77,6 +77,12 @@ The status page lists each device with what was learned, and lets you choose
 Auto also starts the learning over. Devices are told apart by their address on
 the home network and the app they use.
 
+Away from home your upload speed is the limit, so devices there get every
+video as H.264 with stereo AAC sound, in HD (1920x1080 at most) and up to
+6 Mbit/s, whatever the release is. Choose **Original** for a device to turn
+that off. Without `LOCAL_URL`, everything that comes through Cloudflare counts
+as away.
+
 Only stream content you have the right to access.
 
 ## Install
@@ -153,7 +159,7 @@ run `sudo docker compose up -d` again; `restart` does not pick up changes.
 | `HW_ACCEL` | on | `off` transcodes on the CPU |
 | `WEB_ADDONS` | empty | comma-separated manifest URLs the web app starts with |
 | `ADDON_URLS` | the page's own address | comma-separated origins the status page lists the add-on at |
-| `LOCAL_URL` | empty | address on your home network, such as `http://192.168.1.10:8787`. Devices at home that use the Cloudflare address play from here, and go back to Cloudflare when they can't reach it. The log has a `play` line with the route each play took |
+| `LOCAL_URL` | empty | address on your home network, such as `http://192.168.1.10:8787`. Devices at home that use the Cloudflare address play from here, and go back to Cloudflare when they can't reach it. The log has a `play` line with the route each play took, and the IP address and app it came from |
 | `HOME_NETWORKS` | empty | extra public networks that count as home, such as your IPv6 `/64`. The server finds its own IPv4 address, and IPv6 when its container has it |
 | `BASE_URL` | from the request | public address, if a proxy hides the real host |
 | `TOKEN` | generated | pins the secret in the add-on link |

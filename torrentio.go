@@ -121,6 +121,14 @@ func (a *addon) links(r *http.Request, typ, id string, in []Stream) []Stream {
 	if web {
 		base = baseURL(a.cfg, r) + "/web/hls/"
 	}
+	// Devices away from home get every video converted (see device.always).
+	// Linking straight to that spares them a redirect from one kind of stream
+	// to another.
+	hls := web
+	if id, _ := a.devices.identify(r, a.local.atHome); !web && a.transcoder != nil && isAway(id) && !a.devices.wantsOriginal(id) {
+		hls = true
+		base = baseURL(a.cfg, r) + "/" + url.PathEscape(a.cfg.Token) + "/hls/"
+	}
 	out := []Stream{}
 	seen := map[string]bool{}
 	for _, s := range in {
@@ -141,7 +149,7 @@ func (a *addon) links(r *http.Request, typ, id string, in []Stream) []Stream {
 				hints[k] = v
 			}
 		}
-		hints["notWebReady"] = !web
+		hints["notWebReady"] = !hls
 		name := "video"
 		if fn, _ := hints["filename"].(string); fn != "" && fn != "." && fn != ".." {
 			name = fn
@@ -156,10 +164,10 @@ func (a *addon) links(r *http.Request, typ, id string, in []Stream) []Stream {
 		}
 		n["behaviorHints"] = hints
 		u := base + hash + "/" + strconv.Itoa(idx) + "/" + url.PathEscape(name)
-		if web {
+		if hls {
 			u = base + hash + "/" + strconv.Itoa(idx) + "/index.m3u8"
 		}
-		if ep != "" && (idx < 0 || web) {
+		if ep != "" && (idx < 0 || hls) {
 			u += "?ep=" + ep
 		}
 		n["url"] = u
