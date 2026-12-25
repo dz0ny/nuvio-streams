@@ -88,7 +88,9 @@ const vaapiScale = "scale_vaapi=w=-2:h='min(1080,ih)':format=nv12"
 // tonemap turns HDR colours into the ordinary ones H.264 players expect;
 // without it they look washed out. in is the video's HDR transfer curve.
 func tonemap(in string) string {
-	return "zscale=tin=" + in + ":pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=100,format=gbrpf32le," +
+	// zscale refuses to convert to or from colours that are not fully tagged.
+	return "setparams=range=tv:color_primaries=bt2020:color_trc=" + in + ":colorspace=bt2020nc," +
+		"zscale=t=linear:npl=100,format=gbrpf32le," +
 		"zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
 }
 

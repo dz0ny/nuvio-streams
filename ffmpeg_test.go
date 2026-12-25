@@ -35,7 +35,7 @@ func TestFFmpegTonemapsHDR(t *testing.T) {
 	for _, dev := range []string{"", "/dev/dri/renderD128"} {
 		sdr := strings.Join(ffmpeg{}.args("SRC", 0, -1, "/d", "/p", dev), " ")
 		hdr := strings.Join(ffmpeg{hdr: "smpte2084"}.args("SRC", 0, -1, "/d", "/p", dev), " ")
-		if strings.Contains(sdr, "tonemap") || !strings.Contains(hdr, "tonemap=hable") || !strings.Contains(hdr, "tin=smpte2084") {
+		if strings.Contains(sdr, "tonemap") || !strings.Contains(hdr, "tonemap=hable") || !strings.Contains(hdr, "color_trc=smpte2084") {
 			t.Errorf("device %q:\n%s\n%s", dev, sdr, hdr)
 		}
 		if gpu := strings.Contains(hdr, "hwdownload") && strings.Contains(hdr, "hwupload"); gpu != (dev != "") {
