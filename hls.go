@@ -23,21 +23,25 @@ const segmentSeconds = 6
 
 // segmentVersion names the current segment encoding (see webHLS). Segments
 // kept on disk under another version are deleted.
-const segmentVersion = "2"
+const segmentVersion = "3"
 
 // Transcoder turns a video file reachable over HTTP into browser-playable
-// HLS: its duration, and an encoder that writes H.264/AAC MPEG-TS segments
+// HLS: its format, and an encoder that writes H.264/AAC MPEG-TS segments
 // <n>.ts into dir from segment firstSeg on, up to but not including stop (to
 // the end when stop < 0). A segment file appears only once it is complete.
-// Encode runs until it is done or ctx ends.
+// Encode runs until it is done or ctx ends. hdr is the source's mediaInfo.HDR.
 type Transcoder interface {
-	Duration(ctx context.Context, src string) (float64, error)
-	Encode(ctx context.Context, src string, firstSeg, stop int, dir string) error
+	Probe(ctx context.Context, src string) (mediaInfo, error)
+	Encode(ctx context.Context, src, hdr string, firstSeg, stop int, dir string) error
 }
 
 // ffmpeg is the Transcoder backed by the ffmpeg and ffprobe binaries.
 // vaapi is the GPU render device it encodes on; empty means the CPU.
-type ffmpeg struct{ ffmpeg, ffprobe, vaapi string }
+type ffmpeg struct {
+	ffmpeg, ffprobe, vaapi string
+	tonemaps               bool
+	hdr                    string // this run's HDR transfer curve to convert from
+}
 
 // findFFmpeg returns the FFmpeg transcoder, or nil when it is not installed.
 // It encodes on the GPU when one works with VAAPI, unless HW_ACCEL=off.
@@ -48,6 +52,7 @@ func findFFmpeg() Transcoder {
 		return nil
 	}
 	f := ffmpeg{ffmpeg: fp, ffprobe: pp}
+	f.tonemaps = f.canTonemap()
 	if os.Getenv("HW_ACCEL") != "off" {
 		f.vaapi = f.findVAAPI()
 	}
@@ -80,20 +85,30 @@ func (f ffmpeg) findVAAPI() string {
 
 const vaapiScale = "scale_vaapi=w=-2:h='min(1080,ih)':format=nv12"
 
-func (f ffmpeg) Duration(ctx context.Context, src string) (float64, error) {
-	out, err := exec.CommandContext(ctx, f.ffprobe, "-v", "error", "-show_entries", "format=duration",
-		"-of", "default=nw=1:nk=1", src).Output()
-	if err != nil {
-		return 0, fmt.Errorf("ffprobe: %w", err)
-	}
-	d, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
-	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("ffprobe: no duration in %q", strings.TrimSpace(string(out)))
-	}
-	return d, nil
+// tonemap turns HDR colours into the ordinary ones H.264 players expect;
+// without it they look washed out. in is the video's HDR transfer curve.
+func tonemap(in string) string {
+	return "zscale=tin=" + in + ":pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=100,format=gbrpf32le," +
+		"zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
 }
 
-func (f ffmpeg) Encode(ctx context.Context, src string, firstSeg, stop int, dir string) error {
+// canTonemap reports whether this FFmpeg has the filters for it.
+func (f ffmpeg) canTonemap() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, f.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
+		"-f", "lavfi", "-i", "testsrc2=s=320x240:d=0.2", "-vf", "format=yuv420p10le,"+tonemap("smpte2084")+",format=yuv420p",
+		"-f", "null", "-").CombinedOutput()
+	if err != nil {
+		log.Printf("ffmpeg: HDR video will look washed out: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return err == nil
+}
+
+func (f ffmpeg) Encode(ctx context.Context, src, hdr string, firstSeg, stop int, dir string) error {
+	if f.tonemaps {
+		f.hdr = hdr
+	}
 	// The muxer needs a playlist; the server writes its own, so this one is
 	// thrown away.
 	pl, err := os.CreateTemp("", "hls-*.m3u8")
@@ -134,18 +149,29 @@ func (f ffmpeg) run(ctx context.Context, args []string) error {
 func (f ffmpeg) args(src string, firstSeg, stop int, dir, playlist, vaapi string) []string {
 	ss := strconv.Itoa(firstSeg * segmentSeconds)
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
+	scaleGPU, scaleCPU := vaapiScale, "scale=-2:'min(1080,ih)',"
+	if f.hdr != "" {
+		// The GPU decodes, shrinks and encodes; the colours are done on the CPU
+		// in between, on the smaller picture.
+		scaleGPU = "scale_vaapi=w=-2:h='min(1080,ih)':format=p010,hwdownload,format=p010le,format=yuv420p10le," +
+			tonemap(f.hdr) + ",format=yuv420p,format=nv12,hwupload"
+		scaleCPU += tonemap(f.hdr) + ","
+	}
 	if vaapi != "" {
+		if f.hdr != "" {
+			a = append(a, "-init_hw_device", "vaapi=va:"+vaapi, "-filter_hw_device", "va")
+		}
 		a = append(a, "-hwaccel", "vaapi", "-hwaccel_device", vaapi, "-hwaccel_output_format", "vaapi")
 	}
 	a = append(a, "-ss", ss, "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn")
 	// About 4 Mbit/s, so segments cross the Cloudflare tunnel (a home upload
 	// link) several times faster than they play.
 	if vaapi != "" {
-		a = append(a, "-vf", vaapiScale,
+		a = append(a, "-vf", scaleGPU,
 			"-c:v", "h264_vaapi", "-rc_mode", "VBR", "-b:v", "4M", "-maxrate", "5M", "-bufsize", "10M",
 			"-profile:v", "high")
 	} else {
-		a = append(a, "-vf", "scale=-2:'min(1080,ih)',format=yuv420p",
+		a = append(a, "-vf", scaleCPU+"format=yuv420p",
 			"-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", "5M", "-bufsize", "10M",
 			"-profile:v", "high", "-level", "4.1", "-sc_threshold", "0")
 	}
@@ -177,29 +203,9 @@ func (a *addon) hlsSource(hash string, idx int, ep string) string {
 	return src
 }
 
-// duration probes a source once and remembers it.
-func (a *addon) duration(ctx context.Context, src string) (float64, error) {
-	a.durMu.Lock()
-	d, ok := a.durs[src]
-	a.durMu.Unlock()
-	if ok {
-		return d, nil
-	}
-	// The first probe may wait for the torrent to find peers.
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	d, err := a.transcoder.Duration(ctx, src)
-	if err != nil {
-		return 0, err
-	}
-	a.durMu.Lock()
-	a.durs[src] = d
-	a.durMu.Unlock()
-	return d, nil
-}
-
 // webHLS serves /web/hls/<hash>/<idx>/index.m3u8 and its <n>.ts segments:
-// the file transcoded to H.264/AAC for the browser, seekable.
+// the file transcoded to H.264/AAC for the browser, seekable. Under
+// /<token>/hls/ it does the same for devices that can't play the original.
 func (a *addon) webHLS(w http.ResponseWriter, r *http.Request) {
 	hash := strings.ToLower(r.PathValue("hash"))
 	idx, err := strconv.Atoi(r.PathValue("idx"))
@@ -227,12 +233,13 @@ func (a *addon) webHLS(w http.ResponseWriter, r *http.Request) {
 		ep = ""
 	}
 	src := a.hlsSource(hash, idx, ep)
-	total, err := a.duration(r.Context(), src)
+	media, err := a.probe(r.Context(), src)
 	if err != nil {
 		log.Printf("hls %s/%d: %v", hash, idx, err)
 		http.Error(w, "could not read the video", http.StatusBadGateway)
 		return
 	}
+	total := media.Duration
 	count := int(math.Ceil(total / segmentSeconds))
 	if seg < 0 {
 		// v changes whenever segments are encoded differently, so browsers
@@ -256,7 +263,7 @@ func (a *addon) webHLS(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	path, err := a.hlsSegment(hash+"/"+strconv.Itoa(idx)+"/"+ep, a.hlsDir(hash, idx, ep), src, seg, count, r.Context())
+	path, err := a.hlsSegment(hash+"/"+strconv.Itoa(idx)+"/"+ep, a.hlsDir(hash, idx, ep), src, media.HDR, seg, count, r.Context())
 	if err != nil {
 		if r.Context().Err() == nil {
 			log.Printf("hls %s/%d seg %d: %v", hash, idx, seg, err)
@@ -322,7 +329,7 @@ const hlsAhead = 10
 // disk is served at once; otherwise the video's encoder is started or moved
 // and the request waits for it. Either way the encoder keeps filling the
 // next hlsAhead segments, so playback does not stall where the cache ends.
-func (a *addon) hlsSegment(key, dir, src string, n, count int, ctx context.Context) (string, error) {
+func (a *addon) hlsSegment(key, dir, src, hdr string, n, count int, ctx context.Context) (string, error) {
 	a.hlsOnce.Do(func() { go a.reapHLS() })
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -360,7 +367,7 @@ func (a *addon) hlsSegment(key, dir, src string, n, count int, ctx context.Conte
 				run.cancel()
 			}
 			log.Printf("hls %s: encoding from segment %d", key, want)
-			run = a.startHLS(src, dir, want, count)
+			run = a.startHLS(src, hdr, dir, want, count)
 			a.runs[key] = run
 			restarted = !cached
 		}
@@ -383,7 +390,7 @@ func (a *addon) hlsSegment(key, dir, src string, n, count int, ctx context.Conte
 
 // startHLS starts an encoder at segment n that stops at the next segment
 // already on disk. The caller holds hlsMu.
-func (a *addon) startHLS(src, dir string, n, count int) *hlsRun {
+func (a *addon) startHLS(src, hdr, dir string, n, count int) *hlsRun {
 	stop := -1
 	for i := n + 1; i < count; i++ {
 		if haveSeg(dir, i) {
@@ -394,7 +401,7 @@ func (a *addon) startHLS(src, dir string, n, count int) *hlsRun {
 	ctx, cancel := context.WithCancel(context.Background())
 	run := &hlsRun{first: n, stop: stop, cancel: cancel, done: make(chan struct{}), last: time.Now()}
 	go func() {
-		run.err = a.transcoder.Encode(ctx, src, n, stop, dir)
+		run.err = a.transcoder.Encode(ctx, src, hdr, n, stop, dir)
 		close(run.done)
 	}()
 	return run

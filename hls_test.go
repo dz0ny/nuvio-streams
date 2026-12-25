@@ -23,18 +23,18 @@ type fakeTranscoder struct {
 	stops    []int
 }
 
-func (f *fakeTranscoder) Duration(ctx context.Context, src string) (float64, error) {
+func (f *fakeTranscoder) Probe(ctx context.Context, src string) (mediaInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.probes++
 	f.srcs = append(f.srcs, src)
-	return f.dur, f.probeErr
+	return mediaInfo{Duration: f.dur}, f.probeErr
 }
 
 // Encode writes three segments from firstSeg on, each complete before it
 // appears (as ffmpeg's temp_file flag does), stopping early at stop, then
 // idles until cancelled.
-func (f *fakeTranscoder) Encode(ctx context.Context, src string, firstSeg, stop int, dir string) error {
+func (f *fakeTranscoder) Encode(ctx context.Context, src, hdr string, firstSeg, stop int, dir string) error {
 	f.mu.Lock()
 	f.segs = append(f.segs, fmt.Sprint(firstSeg))
 	f.stops = append(f.stops, stop)
@@ -72,7 +72,7 @@ func TestHLSPlaylist(t *testing.T) {
 		t.Fatalf("playlist = %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
 	want := "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n" +
-		"#EXTINF:6.000,\n0.ts?v=2&ep=S01E02\n#EXTINF:6.000,\n1.ts?v=2&ep=S01E02\n#EXTINF:6.000,\n2.ts?v=2&ep=S01E02\n#EXTINF:2.000,\n3.ts?v=2&ep=S01E02\n#EXT-X-ENDLIST\n"
+		"#EXTINF:6.000,\n0.ts?v=3&ep=S01E02\n#EXTINF:6.000,\n1.ts?v=3&ep=S01E02\n#EXTINF:6.000,\n2.ts?v=3&ep=S01E02\n#EXTINF:2.000,\n3.ts?v=3&ep=S01E02\n#EXT-X-ENDLIST\n"
 	if w.Body.String() != want {
 		t.Errorf("playlist =\n%s\nwant\n%s", w.Body.String(), want)
 	}

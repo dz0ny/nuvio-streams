@@ -38,6 +38,7 @@ It runs as one container on an Umbrel or any Linux server.
 - [Jackett](https://github.com/Jackett/Jackett) can fill in when Torrentio has nothing usable
 - NuvioTV web app included, so you can watch in a browser too
 - Video is transcoded for the browser, on the GPU (VAAPI) when there is one
+- Learns what each device can't play and converts it to H.264 for that device
 - Capped cache that deletes the oldest torrents first
 - Upload limit, so seeding doesn't fill your home connection
 
@@ -61,6 +62,20 @@ It runs as one container on an Umbrel or any Linux server.
 3. You pick a release. The server starts downloading the part you are watching.
 4. The player gets it as a normal video file, and can seek anywhere in it.
 5. The file stays in the cache, so the next play starts from disk.
+
+### When a device can't play a format
+
+Players don't tell the server what they can decode, so it learns from what
+happens. When a device drops two releases in the same format soon after
+starting them, each for another release of the same title, the server converts
+that format to H.264 (up to 1080p, HDR turned into normal colours) for that
+device from then on. A format that played for three minutes counts as working.
+After 30 days the original is tried again.
+
+The status page lists each device with what was learned, and lets you choose
+**Auto**, **Original**, **No H.265** or **Always convert** for it. Choosing
+Auto also starts the learning over. Devices are told apart by their address on
+the home network and the app they use.
 
 Only stream content you have the right to access.
 

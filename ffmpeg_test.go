@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,6 +31,49 @@ func TestFFmpegArgs(t *testing.T) {
 	}
 }
 
+func TestFFmpegTonemapsHDR(t *testing.T) {
+	for _, dev := range []string{"", "/dev/dri/renderD128"} {
+		sdr := strings.Join(ffmpeg{}.args("SRC", 0, -1, "/d", "/p", dev), " ")
+		hdr := strings.Join(ffmpeg{hdr: "smpte2084"}.args("SRC", 0, -1, "/d", "/p", dev), " ")
+		if strings.Contains(sdr, "tonemap") || !strings.Contains(hdr, "tonemap=hable") || !strings.Contains(hdr, "tin=smpte2084") {
+			t.Errorf("device %q:\n%s\n%s", dev, sdr, hdr)
+		}
+		if gpu := strings.Contains(hdr, "hwdownload") && strings.Contains(hdr, "hwupload"); gpu != (dev != "") {
+			t.Errorf("device %q: %s", dev, hdr)
+		}
+	}
+}
+
+// Runs the real FFmpeg, where there is one (in CI and the image).
+func TestRealFFmpegConvertsHDR(t *testing.T) {
+	f, ok := findFFmpeg().(ffmpeg)
+	if !ok || !f.tonemaps {
+		t.Skip("no ffmpeg with zscale")
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "in.mkv")
+	if out, err := exec.Command(f.ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=2560x1440:r=24:d=8",
+		"-vf", "format=yuv420p10le", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none",
+		"-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc", src).CombinedOutput(); err != nil {
+		t.Skipf("no test clip: %v %s", err, out)
+	}
+	m, err := f.Probe(context.Background(), src)
+	if err != nil || m.HDR != "smpte2084" || m.Format != (format{Codec: "hevc", Ten: true, UHD: true}) {
+		t.Fatalf("probe = %+v %v", m, err)
+	}
+	if err := f.Encode(context.Background(), src, m.HDR, 0, -1, dir); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(f.ffprobe, "-v", "error", "-select_streams", "v", "-show_entries",
+		"stream=codec_name,pix_fmt,height,color_transfer", "-of", "csv=p=0", segPath(dir, 0)).Output()
+	if got := string(out); err != nil || !strings.Contains(got, "h264") || !strings.Contains(got, "1080") || strings.Contains(got, "smpte2084") {
+		t.Errorf("segment = %q %v", got, err)
+	}
+	if !haveSeg(dir, 1) {
+		t.Error("second segment missing")
+	}
+}
+
 // A GPU run that fails part-way is finished on the CPU from the first
 // segment it did not write.
 func TestFFmpegFallsBackToCPU(t *testing.T) {
@@ -45,7 +89,7 @@ exit 1
 	os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o755)
 	dir := t.TempDir()
 	f := ffmpeg{ffmpeg: filepath.Join(bin, "ffmpeg"), vaapi: "/dev/dri/renderD128"}
-	if err := f.Encode(context.Background(), "SRC", 5, -1, dir); err != nil {
+	if err := f.Encode(context.Background(), "SRC", "", 5, -1, dir); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(log)

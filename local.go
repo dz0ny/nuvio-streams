@@ -171,6 +171,13 @@ func (l *localRoute) try(ip netip.Addr) (ok bool, why string) {
 	return true, ""
 }
 
+// atHome reports whether a public address is one of ours.
+func (l *localRoute) atHome(ip netip.Addr) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return inAny(l.fixed, ip) || inAny(l.home, ip)
+}
+
 func inAny(ps []netip.Prefix, ip netip.Addr) bool {
 	for _, p := range ps {
 		if p.Contains(ip) {

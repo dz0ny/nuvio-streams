@@ -32,8 +32,10 @@ type addon struct {
 	local    *localRoute
 
 	transcoder Transcoder // nil without ffmpeg: the web app then gets direct links
-	durMu      sync.Mutex
-	durs       map[string]float64 // video durations by source URL
+	devices    *devices
+	mediaMu    sync.Mutex
+	media      map[string]mediaInfo // by source URL
+	probing    sync.Map             // sources being probed in the background
 	hlsMu      sync.Mutex
 	hlsOnce    sync.Once
 	runs       map[string]*hlsRun // running encoders by video
@@ -50,7 +52,7 @@ func NewServer(cfg Config, s Streamer) http.Handler {
 
 func newAddon(cfg Config, s Streamer, t Transcoder) *addon {
 	return &addon{cfg: cfg, streamer: s, upstream: newTorrentio(cfg), jackett: newJackett(cfg), local: newLocalRoute(cfg),
-		transcoder: t, durs: map[string]float64{}, runs: map[string]*hlsRun{}}
+		transcoder: t, devices: newDevices(cfg.DataDir), media: map[string]mediaInfo{}, runs: map[string]*hlsRun{}}
 }
 
 func (a *addon) handler() http.Handler {
@@ -59,11 +61,13 @@ func (a *addon) handler() http.Handler {
 	mux.HandleFunc("/{token}/manifest.json", a.gate(a.manifest))
 	mux.HandleFunc("/{token}/stream/{type}/{id}", a.gate(a.stream))
 	mux.HandleFunc("/{token}/play/{hash}/{idx}/{name...}", a.gate(a.play))
+	mux.HandleFunc("/{token}/hls/{hash}/{idx}/{file}", a.gate(a.webHLS))
 	mux.HandleFunc("/", a.webAuth(a.webApp))
 	mux.HandleFunc("POST /login", a.webLogin)
 	mux.HandleFunc("GET /status", a.webAuth(a.statusPage))
 	mux.HandleFunc("POST /status/delete", a.webAuth(a.statusDelete))
 	mux.HandleFunc("POST /status/preload", a.webAuth(a.statusPreload))
+	mux.HandleFunc("POST /status/device", a.webAuth(a.statusDevice))
 	mux.HandleFunc("GET /web/hls/{hash}/{idx}/{file}", a.webAuth(a.webHLS))
 	return mux
 }
@@ -130,6 +134,10 @@ func (a *addon) play(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hash = strings.ToLower(hash)
+	if isInternal(r) {
+		a.streamer.ServePlay(w, r, hash, idx)
+		return
+	}
 	u, route := a.local.redirect(r)
 	a.local.logRoute(r, hash, idx, route)
 	if u != "" {
@@ -137,7 +145,9 @@ func (a *addon) play(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, u, http.StatusFound)
 		return
 	}
-	a.streamer.ServePlay(w, r, hash, idx)
+	if w = a.adapt(w, r, hash, idx); w != nil {
+		a.streamer.ServePlay(w, r, hash, idx)
+	}
 }
 
 // baseURL is the public origin Nuvio used to reach us, so generated links

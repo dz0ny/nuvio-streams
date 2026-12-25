@@ -66,6 +66,7 @@ func (a *addon) statusPage(w http.ResponseWriter, r *http.Request) {
 	err := statusTmpl.Execute(w, map[string]any{
 		"Manifests": a.manifests(r),
 		"Rows":      rows,
+		"Devices":   a.deviceRows(),
 		"Disk":      humanBytes(disk),
 		"DiskMax":   humanBytes(a.cfg.CacheBytes),
 		"HLS":       humanBytes(hlsTotal),
@@ -103,15 +104,22 @@ func (a *addon) manifests(r *http.Request) []manifestLink {
 	return out
 }
 
-// statusForm reads the torrent a status page button posts. Only this
-// site's own page may post: a cached password must not let another site's
-// form act here.
-func statusForm(w http.ResponseWriter, r *http.Request) (string, bool) {
+// sameOrigin refuses forms posted from elsewhere: a cached password must not
+// let another site's form act here.
+func sameOrigin(w http.ResponseWriter, r *http.Request) bool {
 	if o := r.Header.Get("Origin"); o != "" {
 		if u, err := url.Parse(o); err != nil || u.Host != r.Host {
 			http.Error(w, "forbidden", http.StatusForbidden)
-			return "", false
+			return false
 		}
+	}
+	return true
+}
+
+// statusForm reads the torrent a status page button posts.
+func statusForm(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if !sameOrigin(w, r) {
+		return "", false
 	}
 	hash := strings.ToLower(r.PostFormValue("hash"))
 	if !hashRe.MatchString(hash) {
@@ -224,6 +232,10 @@ form{margin:0}
 .man{display:flex;gap:8px;margin:6px 0;align-items:center}
 .man input{flex:1;min-width:0;background:#111;color:#ddd;border:1px solid #333;border-radius:6px;padding:8px;font:inherit}
 .btn{background:#2563eb;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;white-space:nowrap}
+.modes{display:flex;flex-wrap:wrap;gap:8px}
+.modes button{background:#2a2a2a;color:#ccc}.modes button.on{background:#2563eb;color:#fff}
+.dev .name,.dev .meta{white-space:normal}
+h2{font-size:26px;margin:32px 0 8px}
 .pre{background:#1d2a3a;color:#8fc1ff}
 button{font-size:18px;padding:12px 18px;border-radius:10px;border:3px solid transparent;background:#3a1d22;color:#ff8a9a}
 button:focus{outline:none;border-color:#fff}
@@ -264,5 +276,15 @@ function copyURL(b){var i=b.previousElementSibling;i.select();
 {{else}}
 <p class="sum">Nothing loaded or cached.</p>
 {{end}}
+{{if .Devices}}<h2>Devices</h2>
+<p class="sum">Auto sends the original and converts to H.264 only what a device can't play.</p>
+{{range .Devices}}<div class="t dev">
+ <div class="main"><div class="name">{{.Name}}</div><div class="meta">{{.Detail}}</div></div>
+ <form class="modes" method="post" action="/status/device">
+  <input type="hidden" name="id" value="{{.ID}}">
+  {{range .Modes}}<button name="mode" value="{{.Mode}}"{{if .On}} class="on"{{end}}>{{.Label}}</button>{{end}}
+ </form>
+</div>
+{{end}}{{end}}
 </body></html>
 `))

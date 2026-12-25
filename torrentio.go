@@ -130,6 +130,7 @@ func (a *addon) links(r *http.Request, typ, id string, in []Stream) []Stream {
 			continue
 		}
 		seen[hash] = true
+		a.devices.listed(hash, typ+"/"+id)
 		idx := -1
 		if f, ok := s["fileIdx"].(float64); ok && f >= 0 {
 			idx = int(f)
