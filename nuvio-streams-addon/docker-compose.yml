@@ -8,7 +8,7 @@ services:
       PROXY_AUTH_ADD: "false"
 
   web:
-    image: ghcr.io/dz0ny/nuvio-streams-addon:0.1.7@sha256:e93fe4690d436fbd8975b9a0c513e602d6b8567a5551118ba7a782480e19aef1
+    image: ghcr.io/dz0ny/nuvio-streams-addon:0.1.8@sha256:e50fd3e0d96562ef796e5e20ed82981992124db91b28c285f7d8ab1ee9dc6853
     restart: on-failure
     environment:
       PORT: "8787"

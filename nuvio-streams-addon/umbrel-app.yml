@@ -33,7 +33,7 @@ environment:
     note: Optional. Your home's public IPv6 network, such as 2001:db8:1:2::/64, so devices that use IPv6 are recognised as being at home. IPv4 is found automatically.
 category: media
 name: Nuvio Streams
-version: "0.1.7"
+version: "0.1.8"
 tagline: Stream torrents to Nuvio over plain HTTP
 description: >-
   Nuvio Streams is an unofficial add-on for Nuvio and other players that use the Stremio add-on protocol. It looks a title up on Torrentio, downloads the torrent on your Umbrel and sends it to your player as an ordinary video stream, so your TV or phone never connects to the torrent network itself.
@@ -53,7 +53,7 @@ description: >-
 
   The app has its own password instead of the Umbrel login, because players can't sign in to Umbrel. The add-on link contains a secret, so share it only with people who may stream from your Umbrel. Only stream content you have the right to access.
 releaseNotes: >-
-  Away from home, players now move between 1080p, 720p and 480p as the connection allows. The /status page lists what was watched, when and on which device. It also fits phones now, and updates without losing your place.
+  Choose on the /status page how much quality each app gets at most away from home: Auto, 720p or 480p. This helps players that can't follow the connection themselves, such as Nuvio on iPhone and Apple TV. The Apple TV app is now shown by name.
 developer: Janez Troha
 website: https://github.com/dz0ny/nuvio-streams
 dependencies: []
