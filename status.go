@@ -212,79 +212,132 @@ func ago(t time.Time) string {
 	return fmt.Sprintf("%d days ago", int(d.Hours()/24))
 }
 
+// statusTmpl is self-contained: the page shows add-on links with the token in
+// them, so it loads nothing from other sites. It is laid out for phones first;
+// wider screens (and TVs) get one row per torrent.
 var statusTmpl = template.Must(template.New("status").Funcs(template.FuncMap{"bytes": humanBytes}).Parse(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="5">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0d0d0d">
+<noscript><meta http-equiv="refresh" content="5"></noscript>
 <title>Umbrel Streams · Torrents</title>
 <style>
-body{margin:0;padding:32px;background:#0d0d0d;color:#eee;font:20px sans-serif}
-h1{font-size:32px;margin:0 0 8px}
-.sum{color:#aaa;margin:0 0 24px}
-.t{display:flex;align-items:center;gap:20px;padding:16px 20px;margin:0 0 12px;background:#1c1c1c;border-radius:12px}
-.main{flex:1;min-width:0}
-.name{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meta{color:#aaa;font-size:17px;margin-top:6px}
-.bar{height:6px;background:#333;border-radius:3px;margin-top:10px}
-.bar i{display:block;height:6px;background:#4f9dff;border-radius:3px}
-.st{width:130px;font-size:18px}
-.Playing{color:#7ee787}.Downloading,.Preloading{color:#4f9dff}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0 auto;max-width:1400px;background:#0d0d0d;color:#eee;font:16px/1.4 system-ui,sans-serif;
+ padding:16px;padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+header{display:flex;align-items:center;justify-content:space-between}
+h1{font-size:26px;line-height:1.2;margin:0}
+h2{font-size:20px;line-height:1.2;margin:28px 0 8px}
+a{color:#6aaeff}
+header a{padding:12px 0 12px 16px}
+p{color:#aaa;margin:4px 0 16px}
 form{margin:0}
-.man{display:flex;gap:8px;margin:6px 0;align-items:center}
-.man input{flex:1;min-width:0;background:#111;color:#ddd;border:1px solid #333;border-radius:6px;padding:8px;font:inherit}
-.btn{background:#2563eb;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;white-space:nowrap}
-.modes{display:flex;flex-wrap:wrap;gap:8px}
-.modes button{background:#2a2a2a;color:#ccc}.modes button.on{background:#2563eb;color:#fff}
-.dev .name,.dev .meta{white-space:normal}
-h2{font-size:26px;margin:32px 0 8px}
+.t{padding:14px;margin:0 0 10px;background:#1c1c1c;border-radius:12px}
+.name{font-size:17px;line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.meta{color:#aaa;font-size:14px;margin-top:4px;overflow-wrap:anywhere}
+.st{color:#ddd;font-size:14px;font-weight:600;margin-bottom:4px}
+.Playing{color:#7ee787}.Downloading,.Preloading{color:#6aaeff}
+.bar{height:6px;background:#333;border-radius:3px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:6px;background:#4f9dff}
+.act{display:flex;gap:8px;margin-top:12px}
+.act form{flex:1}
+button,.btn{display:block;width:100%;min-height:48px;padding:8px 14px;font:inherit;line-height:1.2;text-align:center;text-decoration:none;
+ border-radius:10px;border:3px solid transparent;background:#2a2a2a;color:#ddd;cursor:pointer;touch-action:manipulation}
+.btn{display:flex;align-items:center;justify-content:center}
+button:focus,.btn:focus{outline:none;border-color:#fff}
+.del{background:#3a1d22;color:#ff8a9a}
 .pre{background:#1d2a3a;color:#8fc1ff}
-button{font-size:18px;padding:12px 18px;border-radius:10px;border:3px solid transparent;background:#3a1d22;color:#ff8a9a}
-button:focus{outline:none;border-color:#fff}
-a{color:#4f9dff}
+.btn,.modes .on{background:#2563eb;color:#fff}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.man{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
+.man input{grid-column:1/-1;width:100%;min-width:0;min-height:48px;background:#111;color:#ddd;border:1px solid #444;border-radius:10px;padding:8px 12px;font:inherit;text-overflow:ellipsis}
+#off{position:sticky;top:0;z-index:1;margin:8px 0;padding:12px 14px;background:#3a1d22;color:#ff8a9a;border-radius:10px}
+@media(min-width:760px){
+ body{font-size:20px;padding:32px}
+ h1{font-size:32px}h2{font-size:26px;margin-top:36px}
+ .t{display:flex;align-items:center;gap:20px;padding:16px 20px;margin-bottom:12px}
+ .main{flex:1;min-width:0}
+ .name{font-size:22px}
+ .meta,.st{font-size:17px}
+ .st{width:120px;margin:0}
+ .act{margin:0}
+ button,.btn{width:auto;font-size:18px;padding:8px 18px;white-space:nowrap}
+ .modes{display:flex;flex-wrap:wrap;justify-content:flex-end;margin:0}
+ .man{display:flex}
+ .man input{flex:1}
+}
+@media(min-width:760px) and (max-width:1099px){
+ .dev{display:block}
+ .dev .modes{justify-content:flex-start;margin-top:12px}
+}
 </style></head><body>
-<h1>Torrents</h1>
-<script>
-function copyURL(b){var i=b.previousElementSibling;i.select();
- var ok=function(){b.textContent='Copied'};
- if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(i.value).then(ok)}
- else if(document.execCommand('copy')){ok()}}
-</script>
-<div class="add">
-{{range .Manifests}}<div class="man">
- <input readonly value="{{.URL}}" onfocus="this.select()">
- <button type="button" onclick="copyURL(this)">Copy</button>
- {{if .Install}}<a class="btn" href="{{.Install}}">Add to Nuvio</a>{{end}}
-</div>{{end}}
-</div>
-<p class="sum">Torrent cache {{.Disk}} of {{.DiskMax}} · Transcoded {{.HLS}} of {{.HLSMax}} · <a href="/">Back to the app</a></p>
+<header><h1>Torrents</h1><a href="/">Back to the app</a></header>
+<p id="off" role="status" hidden>Can't reach the server. Trying again.</p>
+<div id="live">
+<p>Torrent cache {{.Disk}} of {{.DiskMax}}<br>Converted video {{.HLS}} of {{.HLSMax}}</p>
 {{range .Rows}}
 <div class="t">
  <div class="st {{if eq .State "▶ Playing"}}Playing{{else}}{{.State}}{{end}}">{{.State}}</div>
  <div class="main">
   <div class="name">{{.Name}}</div>
-  <div class="meta">{{if .Progress}}{{.Progress}} · {{end}}{{.Detail}}{{if .OnDisk}} · {{printf "%s on disk" (bytes .OnDisk)}}{{end}}{{if .Transcoded}} · {{.Transcoded}} transcoded{{end}}</div>
+  <div class="meta">{{if .Progress}}{{.Progress}} · {{end}}{{.Detail}}{{if .OnDisk}} · {{printf "%s on disk" (bytes .OnDisk)}}{{end}}{{if .Transcoded}} · {{.Transcoded}} converted{{end}}</div>
   {{if .Progress}}<div class="bar"><i style="width:{{.Progress}}"></i></div>{{end}}
  </div>
- {{if .CanPreload}}<form method="post" action="/status/preload">
-  <input type="hidden" name="hash" value="{{.Hash}}">
-  <button class="pre" type="submit">Preload</button>
- </form>{{end}}
- <form method="post" action="/status/delete" onsubmit="return confirm('Delete this torrent from the cache?')">
-  <input type="hidden" name="hash" value="{{.Hash}}">
-  <button type="submit">Delete</button>
- </form>
+ <div class="act">
+  {{if .CanPreload}}<form method="post" action="/status/preload">
+   <input type="hidden" name="hash" value="{{.Hash}}">
+   <button class="pre" type="submit" data-k="p{{.Hash}}">Preload</button>
+  </form>{{end}}
+  <form method="post" action="/status/delete" onsubmit="return confirm('Delete this torrent from the cache?')">
+   <input type="hidden" name="hash" value="{{.Hash}}">
+   <button class="del" type="submit" data-k="d{{.Hash}}">Delete</button>
+  </form>
+ </div>
 </div>
 {{else}}
-<p class="sum">Nothing loaded or cached.</p>
+<p>Nothing loaded or cached.</p>
 {{end}}
 {{if .Devices}}<h2>Devices</h2>
-<p class="sum">Auto sends the original and converts to H.264 only what a device can't play. Away from home, everything is converted to HD at up to 6 Mbit/s unless you choose Original.</p>
-{{range .Devices}}<div class="t dev">
+<p>Auto sends the original and converts to H.264 only what a device can't play. Away from home, everything is converted to HD at up to 6 Mbit/s unless you choose Original.</p>
+{{range $d := .Devices}}<div class="t dev">
  <div class="main"><div class="name">{{.Name}}</div><div class="meta">{{.Detail}}</div></div>
  <form class="modes" method="post" action="/status/device">
   <input type="hidden" name="id" value="{{.ID}}">
-  {{range .Modes}}<button name="mode" value="{{.Mode}}"{{if .On}} class="on"{{end}}>{{.Label}}</button>{{end}}
+  {{range .Modes}}<button name="mode" value="{{.Mode}}" data-k="{{.Mode}} {{$d.ID}}" aria-pressed="{{.On}}"{{if .On}} class="on"{{end}}>{{.Label}}</button>{{end}}
  </form>
 </div>
 {{end}}{{end}}
+</div>
+<h2>Add to a device</h2>
+{{range .Manifests}}<div class="man">
+ <input readonly aria-label="Add-on link" value="{{.URL}}" onfocus="this.select()">
+ <button type="button" onclick="copyURL(this)">Copy link</button>
+ {{if .Install}}<a class="btn" href="{{.Install}}">Add to Nuvio</a>{{end}}
+</div>{{end}}
+<script>
+function copyURL(b){var i=b.previousElementSibling;i.select();
+ var ok=function(){b.textContent='Copied'};
+ if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(i.value).then(ok)}
+ else if(document.execCommand('copy')){ok()}}
+// Update the list in place: reloading would lose the scroll position and
+// swallow taps. A button being pressed is left alone, and focus is kept.
+(function(){
+ var live=document.getElementById('live'),off=document.getElementById('off'),last='';
+ function tick(){
+  if(document.hidden){return next()}
+  fetch('/status',{cache:'no-store'}).then(function(r){if(!r.ok){throw r.status}return r.text()}).then(function(t){
+   var n=new DOMParser().parseFromString(t,'text/html').getElementById('live');
+   if(!n){throw 'no list'}
+   off.hidden=true;
+   if(n.innerHTML===last||live.querySelector('button:active')){return}
+   last=n.innerHTML;
+   var k=live.contains(document.activeElement)&&document.activeElement.getAttribute('data-k');
+   live.innerHTML=last;
+   if(k){live.querySelectorAll('[data-k]').forEach(function(b){if(b.getAttribute('data-k')===k){b.focus({preventScroll:true})}})}
+  }).catch(function(){off.hidden=false}).then(next)}
+ function next(){setTimeout(tick,5000)}
+ next();
+})();
+</script>
 </body></html>
 `))
